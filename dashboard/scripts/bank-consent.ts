@@ -154,7 +154,15 @@ export function replaceSession(sessions: EbSessions, key: string, next: EbSessio
   return parseSessions({ ...sessions, [key]: next });
 }
 
-const cfResult = z.object({ success: z.literal(true), result: z.object({ id: z.string(), name: z.string() }) });
+const cfResult = z.object({
+  success: z.literal(true),
+  result: z.object({
+    id: z.string(),
+    name: z.string(),
+    status: z.enum(["pending", "active", "deleted"]).optional(),
+    store_id: z.string().optional(),
+  }),
+});
 const cfId = /^[a-f0-9]{32}$/;
 export async function publishSessionSecret(
   options: { account: string; store: string; secret: string; storeName: string; secretName: string; token: string },
@@ -164,6 +172,8 @@ export async function publishSessionSecret(
   if (![options.account, options.store, options.secret].every((id) => cfId.test(id) && !/^0+$/.test(id)))
     throw new Error("Expected Cloudflare account, store and secret IDs");
   if (!Object.keys(sessions).length) throw new Error("Refusing to replace remote consent with an empty session file");
+  const packed = JSON.stringify(parseSessions(sessions));
+  if (Buffer.byteLength(packed) > 65_536) throw new Error("Session file exceeds Cloudflare's 64 KiB secret limit");
   const base = `https://api.cloudflare.com/client/v4/accounts/${options.account}/secrets_store/stores/${options.store}`;
   async function send(url: string, body?: unknown) {
     const response = await request(url, {
@@ -184,8 +194,23 @@ export async function publishSessionSecret(
   if (store.id !== options.store || store.name !== options.storeName) throw new Error("Store does not match instance configuration");
   const url = `${base}/secrets/${options.secret}`;
   const secret = await send(url);
-  if (secret.id !== options.secret || secret.name !== options.secretName) throw new Error("Secret does not match instance configuration");
-  const saved = await send(url, { value: JSON.stringify(parseSessions(sessions)) });
-  if (saved.id !== options.secret || saved.name !== options.secretName)
-    throw new Error("Unexpected updated secret identity; verify Cloudflare before retrying");
+  if (
+    secret.id !== options.secret ||
+    secret.name !== options.secretName ||
+    secret.store_id !== options.store ||
+    !secret.status ||
+    secret.status === "deleted"
+  )
+    throw new Error("Secret does not match instance configuration or is unavailable");
+  if (secret.status === "pending") throw new Error("Secret update is already pending; verify Cloudflare before retrying");
+  const saved = await send(url, { value: packed });
+  if (
+    saved.id !== options.secret ||
+    saved.name !== options.secretName ||
+    saved.store_id !== options.store ||
+    !saved.status ||
+    saved.status === "deleted"
+  )
+    throw new Error("Unexpected updated secret identity/status; verify Cloudflare before retrying");
+  return saved.status;
 }

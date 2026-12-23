@@ -146,7 +146,7 @@ Create the secrets from the following instructions, set the matching flag(s) in 
    bun run bank publish STORE_ID SECRET_ID
    ```
 
-   The CLI verifies the store and secret names against the instance configuration before changing only the secret value. It asks for the hostname as confirmation. Enable the bank feed and redeploy if this is its first activation.
+   The CLI verifies the store and secret names against the instance configuration before changing only the secret value. It asks for the hostname as confirmation. If Cloudflare reports pending, verify the secret becomes active before refreshing rather than repeating the write. Enable the bank feed and redeploy if this is its first activation.
 
 For renewal, run `bun run bank status` to find sessions approaching expiry (use `--remote` to also check provider state). Repeat `bank connect` for the same bank/member, then publish the complete file. Renewing requires fresh user consent; the CLI preserves other sessions, checks that existing EUR accounts are still authorized, and requires no deployment for an updated session secret. The feed maps only supported EUR accounts; the first eligible account is used and each shared Revolut account requires joint mode. See the [Enable Banking API reference](https://enablebanking.com/docs/api/reference/) for provider details.
 

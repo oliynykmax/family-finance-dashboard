@@ -115,6 +115,7 @@ test("Cloudflare publish verifies target and submits only secret value", async (
   });
   const calls: string[] = [];
   let wrong = true;
+  let alreadyPending = false;
   const request = ((url: string, init?: RequestInit) => {
     calls.push(init?.method ?? "GET");
     expect(url.startsWith("https://api.cloudflare.com/client/v4/accounts/" + cfg.account)).toBe(true);
@@ -125,12 +126,35 @@ test("Cloudflare publish verifies target and submits only secret value", async (
       expect(typeof init.body).toBe("string");
       expect(JSON.parse(init.body as string)).toEqual({ value: JSON.stringify(sessions) });
     }
-    return Promise.resolve(Response.json({ success: true, result: { id: cfg.secret, name: wrong ? "wrong-secret" : cfg.secretName } }));
+    return Promise.resolve(
+      Response.json({
+        success: true,
+        result: {
+          id: cfg.secret,
+          name: wrong ? "wrong-secret" : cfg.secretName,
+          store_id: cfg.store,
+          status: init?.method === "PATCH" || alreadyPending ? "pending" : "active",
+        },
+      }),
+    );
   }) as typeof fetch;
   await rejects(publishSessionSecret(cfg, sessions, request), "Secret does not match");
   expect(calls).toEqual(["GET", "GET"]);
   wrong = false;
-  await publishSessionSecret(cfg, sessions, request);
-  expect(calls).toEqual(["GET", "GET", "GET", "GET", "PATCH"]);
+  alreadyPending = true;
+  await rejects(publishSessionSecret(cfg, sessions, request), "already pending");
+  expect(calls).toEqual(["GET", "GET", "GET", "GET"]);
+  alreadyPending = false;
+  expect(await publishSessionSecret(cfg, sessions, request)).toBe("pending");
+  expect(calls).toEqual(["GET", "GET", "GET", "GET", "GET", "GET", "PATCH"]);
   await rejects(publishSessionSecret(cfg, {}, request), "empty session");
+  const large = parseSessions({
+    "OP/member1": {
+      id: "fixture",
+      valid_until: expires,
+      accounts: Array.from({ length: 200 }, () => ({ uid: "x".repeat(500), currency: "EUR", iban: null })),
+    },
+  });
+  await rejects(publishSessionSecret(cfg, large, request), "64 KiB");
+  expect(calls).toHaveLength(7);
 });

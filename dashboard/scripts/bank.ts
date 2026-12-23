@@ -125,10 +125,10 @@ async function run() {
       );
       console.log("Ensure this local file contains every existing consent; Cloudflare will not return the old secret value.");
       if ((await io.question(`Type ${instance.hostname} to publish: `)).trim() !== instance.hostname) return;
-      await withLock(async () => {
+      const status = await withLock(async () => {
         const latest = await sessions();
         if (JSON.stringify(latest) !== JSON.stringify(existing)) throw new Error("Session file changed; review and publish again");
-        await publishSessionSecret(
+        return publishSessionSecret(
           {
             account: instance.accountId,
             store: bankArg,
@@ -140,7 +140,11 @@ async function run() {
           existing,
         );
       });
-      console.log("Published consent secret. The dashboard uses the updated sessions on its next refresh.");
+      console.log(
+        status === "active"
+          ? "Consent secret is active. Refresh the dashboard to read the renewed sessions."
+          : "Consent update accepted and pending. Allow propagation, then verify the secret status before refreshing.",
+      );
     } finally {
       io.close();
     }
