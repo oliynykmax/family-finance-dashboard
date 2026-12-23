@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
 // The JavaScript categorization must match the Python build on the statement history (build/parity.json,
 // written by `uv run python -m pipeline.export`).
 import { expect, test } from "bun:test";
@@ -12,7 +13,7 @@ test("categorizes synthetic refunds, rebooking and ranged overrides", () => {
     seq,
     date: `2026-03-0${seq}`,
     account: "op",
-    owner: "member1",
+    owner: PRIMARY_ID,
     amount,
     amount_orig: amount,
     currency: "EUR",
@@ -71,8 +72,8 @@ test("a pending bank payment without a shop name is a Pending payment in Other s
     id,
     seq: 0,
     date: "2026-12-04",
-    account: "nordea_member2",
-    owner: "member2",
+    account: accountFor("nordea", SECONDARY_ID),
+    owner: SECONDARY_ID,
     amount: -3.1,
     amount_orig: -3.1,
     currency: "EUR",
@@ -102,7 +103,7 @@ test("a pending bank payment without a shop name is a Pending payment in Other s
 });
 
 const transferRules: Omit<Rules, "logos"> = {
-  transferAliases: { "mono*user b": "member2" },
+  transferAliases: { "mono*user b": SECONDARY_ID },
   merchants: {},
   brands: {},
   offsets: [],
@@ -117,7 +118,7 @@ function transferRow(id: string, account: string, counterparty: string, amount: 
     id,
     date: "2026-12-07",
     account,
-    owner: "member2",
+    owner: SECONDARY_ID,
     amount,
     amount_orig: amount,
     currency: "EUR",
@@ -133,8 +134,11 @@ function transferRow(id: string, account: string, counterparty: string, amount: 
 }
 
 test("matches a Revolut debit to its Monobank credit across conversion without counting income", () => {
-  const out = transferRow("debit", "revolut_member2", "Mono*User B", -29.58);
-  const incoming = transferRow("credit", "monobank_member2", "Від: MONOBANK", 28.6, { currency: "UAH", amount_orig: 1400 });
+  const out = transferRow("debit", accountFor("revolut", SECONDARY_ID), "Mono*User B", -29.58);
+  const incoming = transferRow("credit", accountFor("monobank", SECONDARY_ID), "Від: MONOBANK", 28.6, {
+    currency: "UAH",
+    amount_orig: 1400,
+  });
   const model = buildModel([out, incoming], transferRules);
   const byId = new Map(model.txns.map((t) => [t.id, t]));
   expect(byId.get("credit")).toMatchObject({ amount: 28.6, flow: "transfer", category: "Transfer", peer: "self" });
@@ -143,15 +147,15 @@ test("matches a Revolut debit to its Monobank credit across conversion without c
 });
 
 test("preserves Monobank income if the credit is ambiguous or the Revolut debit is not to the same owner", () => {
-  const credit = transferRow("credit", "monobank_member2", "Від: MONOBANK", 28.6, { currency: "UAH" });
-  const debit = transferRow("debit", "revolut_member2", "Mono*User B", -29.58);
+  const credit = transferRow("credit", accountFor("monobank", SECONDARY_ID), "Від: MONOBANK", 28.6, { currency: "UAH" });
+  const debit = transferRow("debit", accountFor("revolut", SECONDARY_ID), "Mono*User B", -29.58);
   const sets: RawRow[][] = [
     [credit],
     [credit, debit, { ...debit, id: "another-debit" }],
     [credit, debit, { ...credit, id: "another-credit" }],
     [credit, { ...debit, amount: -35 }],
     [credit, { ...debit, date: "2026-12-03" }],
-    [credit, { ...debit, account: "revolut_member1", owner: "member1" }],
+    [credit, { ...debit, account: accountFor("revolut", PRIMARY_ID), owner: PRIMARY_ID }],
   ];
   for (const rows of sets) {
     const m = buildModel(rows, transferRules);
@@ -161,8 +165,20 @@ test("preserves Monobank income if the credit is ambiguous or the Revolut debit 
 });
 
 test("does not use a deleted debit as evidence for reclassifying a credit", () => {
-  const debit = transferRow("debit", "revolut_member2", "Mono*User B", -29.58);
-  const credit = transferRow("credit", "monobank_member2", "Від: MONOBANK", 28.6, { currency: "UAH" });
+  const debit = transferRow("debit", accountFor("revolut", SECONDARY_ID), "Mono*User B", -29.58);
+  const credit = transferRow("credit", accountFor("monobank", SECONDARY_ID), "Від: MONOBANK", 28.6, { currency: "UAH" });
   const m = buildModel([debit, credit], transferRules, { deleted: [{ id: debit.id, at: "2026-12-07", email: "fixture@example.test" }] });
   expect(m.txns[0]).toMatchObject({ id: "credit", flow: "income" });
+});
+
+test("operator-local rules classify transfers and historical event income without hardcoded identities", () => {
+  const debit = transferRow("custom-debit", "op", "Example Transfer", -25, { owner: PRIMARY_ID });
+  const credit = transferRow("event-income", "op", "Example Payer", 50, { owner: PRIMARY_ID });
+  const model = buildModel([debit, credit], {
+    ...transferRules,
+    transferPatterns: [{ pattern: "^example transfer$", peer: SECONDARY_ID }],
+    incomeEvents: [{ date: credit.date, accounts: ["op"], category: "Wedding gifts" }],
+  });
+  expect(model.txns.find((t) => t.id === debit.id)).toMatchObject({ flow: "transfer", peer: SECONDARY_ID });
+  expect(model.txns.find((t) => t.id === credit.id)).toMatchObject({ flow: "income", category: "Wedding gifts" });
 });

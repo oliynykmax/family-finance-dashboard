@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
 // The family finance Worker: Cloudflare Access sign-in in front of everything, the app's static files, the raw transactions
 // from D1, and the bank feeds (cron four times a day, on open when the data is older than 15 minutes, and Monobank
 // webhooks as payments happen).
@@ -24,10 +25,11 @@ import { type Balances, wealthStore } from "./wealth.ts";
 import { deletedWrite, parseDeletedChange, readDeletedQuery } from "./deleted.ts";
 import { plansStore } from "./plans.ts";
 import { dataBody, dataQueries, merchantProfilesQuery } from "./data.ts";
-import { type MerchantProfile, withMerchantProfiles } from "../core/merchant-enrichment.ts";
-import { type MerchantLogo, parseMerchantLogo } from "./merchant-enrichment.ts";
+import { type MerchantProfile, merchantCandidates, withMerchantProfiles } from "../core/merchant-enrichment.ts";
+import { type MerchantCall, type MerchantLogo, parseMerchantLogo } from "./merchant-enrichment.ts";
 import { paymentLogoAsset } from "./payment-logo-asset.ts";
-import { instance } from "./instance.ts";
+import { instance, adapterIdentity } from "./instance.ts";
+import { dotPath, handleDotCall } from "./dot-adapter.ts";
 import { helsinkiMonth, isMonth, parsePlanSave } from "../core/plans.ts";
 // worker/mcp.ts imports cloudflare:workers, which only exists in the Worker, so it is loaded on its first request.
 import { androidModelQueries, androidReadModel } from "./android-read-model.ts";
@@ -56,7 +58,7 @@ export default Cloudflare.Worker(
     main: import.meta.url,
     assets: { directory: "./dist", runWorkerFirst: true, notFoundHandling: "single-page-application" },
     name: instance.workerName,
-    domain: instance.hostname,
+    ...(instance.ingressMode === "custom-domain" ? { domain: instance.hostname } : {}),
     env: { FINANCE_CUTOVER_ACTIVE: active ? "true" : "false" },
     workersDev: { enabled: false, previewsEnabled: false },
     compatibility: { date: "2026-11-01" },
@@ -70,7 +72,7 @@ export default Cloudflare.Worker(
     const androidReleases = yield* Cloudflare.KV.ReadNamespace(AndroidReleases);
     // Secrets live in the instance account's Secrets Store, so a deploy
     // never handles their values and a changed secret needs no redeploy. Each isolate reads them once.
-    const store = Cloudflare.SecretsStore.Store.lookup({ name: "default_secrets_store" });
+    const store = Cloudflare.SecretsStore.Store.lookup({ name: instance.secretsStoreName });
     const bind = (name: string) =>
       Cloudflare.SecretsStore.ReadSecret(Cloudflare.SecretsStore.Secret.lookup({ storeId: store.storeId, name }));
     const read = (client: Cloudflare.SecretsStore.ReadSecretClient) => client.pipe(Effect.map(Redacted.value));
@@ -78,19 +80,19 @@ export default Cloudflare.Worker(
     const readOptional = (client: Cloudflare.SecretsStore.ReadSecretClient | null, fallback = "") =>
       client ? read(client) : Effect.succeed(fallback);
     const bound = {
-      clientId: yield* bind("FINANCE_ACCESS_CLIENT_ID"),
-      clientSecret: yield* bind("FINANCE_ACCESS_CLIENT_SECRET"),
-      sessionSecret: yield* bind("FINANCE_SESSION_SECRET"),
-      issuer: yield* bind("FINANCE_ACCESS_ISSUER"),
-      ebKey: yield* optional(instance.feeds.enableBanking, "FINANCE_ENABLE_BANKING_KEY"),
-      ebAppId: yield* optional(instance.feeds.enableBanking, "FINANCE_ENABLE_BANKING_APP_ID"),
-      ebSessions: yield* optional(instance.feeds.enableBanking, "FINANCE_ENABLE_BANKING_SESSIONS"),
-      monoMember1: yield* optional(instance.feeds.monobankMember1, "FINANCE_MONOBANK_TOKEN_MEMBER1"),
-      monoMember2: yield* optional(instance.feeds.monobankMember2, "FINANCE_MONOBANK_TOKEN_MEMBER2"),
-      t212Id: yield* optional(instance.feeds.trading212, "FINANCE_T212_KEY_ID"),
-      t212Secret: yield* optional(instance.feeds.trading212, "FINANCE_T212_SECRET"),
-      bybitId: yield* optional(instance.feeds.bybit, "FINANCE_BYBIT_API_KEY"),
-      bybitSecret: yield* optional(instance.feeds.bybit, "FINANCE_BYBIT_API_SECRET"),
+      clientId: yield* bind(instance.secretNames.accessClientId),
+      clientSecret: yield* bind(instance.secretNames.accessClientSecret),
+      sessionSecret: yield* bind(instance.secretNames.sessionSecret),
+      issuer: yield* bind(instance.secretNames.issuer),
+      ebKey: yield* optional(instance.feeds.enableBanking, instance.secretNames.ebKey),
+      ebAppId: yield* optional(instance.feeds.enableBanking, instance.secretNames.ebAppId),
+      ebSessions: yield* optional(instance.feeds.enableBanking, instance.secretNames.ebSessions),
+      monoMember1: yield* optional(instance.feeds.monobankMember1, instance.secretNames.monoMember1),
+      monoMember2: yield* optional(instance.feeds.monobankMember2, instance.secretNames.monoMember2),
+      t212Id: yield* optional(instance.feeds.trading212, instance.secretNames.t212Id),
+      t212Secret: yield* optional(instance.feeds.trading212, instance.secretNames.t212Secret),
+      bybitId: yield* optional(instance.feeds.bybit, instance.secretNames.bybitId),
+      bybitSecret: yield* optional(instance.feeds.bybit, instance.secretNames.bybitSecret),
     };
     // Keep the values once read, but never share a read in flight: the runtime cancels a request that waits on
     // another request's I/O ("code had hung"), which hit cold isolates with a burst of logo requests.
@@ -103,7 +105,7 @@ export default Cloudflare.Worker(
       }),
       eb: Effect.all({ key: readOptional(bound.ebKey), appId: readOptional(bound.ebAppId) }),
       ebSessions: readOptional(bound.ebSessions, "{}").pipe(Effect.map((s) => JSON.parse(s) as Banks.EbSessions)),
-      mono: Effect.all({ member1: readOptional(bound.monoMember1), member2: readOptional(bound.monoMember2) }).pipe(
+      mono: Effect.all({ [PRIMARY_ID]: readOptional(bound.monoMember1), [SECONDARY_ID]: readOptional(bound.monoMember2) }).pipe(
         Effect.map((m) => Object.fromEntries(Object.entries(m).filter(([, token]) => token))),
       ),
       t212: Effect.all({ id: readOptional(bound.t212Id), secret: readOptional(bound.t212Secret) }),
@@ -202,7 +204,11 @@ export default Cloudflare.Worker(
         const sevenDaysAgo = Banks.daysAgo(7);
         const bybitSince = bybitLastSync ? (bybitLastSync < sevenDaysAgo ? bybitLastSync : sevenDaysAgo) : API_START;
         const rates = yield* Banks.monoRates;
-        const rate = rates.uahPerEur ?? feeds.get("monobank_member1")?.state.rate ?? feeds.get("monobank_member2")?.state.rate ?? 50;
+        const rate =
+          rates.uahPerEur ??
+          feeds.get(accountFor("monobank", PRIMARY_ID))?.state.rate ??
+          feeds.get(accountFor("monobank", SECONDARY_ID))?.state.rate ??
+          50;
         const at = new Date().toISOString();
         const observe = (feed: string, balance: Effect.Effect<Balances, Banks.BankError, RuntimeContext>) =>
           balance.pipe(
@@ -551,14 +557,53 @@ export default Cloudflare.Worker(
       },
     });
 
+    async function runMerchant(call: MerchantCall, api: Mcp.FinanceApi, run: Run) {
+      if (call.kind === "list") {
+        const { results } = await run(
+          db
+            .prepare("SELECT merchant FROM merchant_enrichment WHERE state = 'pending' ORDER BY first_seen, merchant")
+            .all<{ merchant: string }>(),
+        );
+        if (!results.length) return { merchants: [] };
+        return {
+          merchants: merchantCandidates(
+            await api.model(),
+            results.map((row) => row.merchant),
+          ),
+        };
+      }
+      const { results } = await run(
+        db
+          .prepare("SELECT merchant FROM merchant_enrichment WHERE merchant = ? AND state = 'pending'")
+          .bind(call.merchant)
+          .all<{ merchant: string }>(),
+      );
+      if (!results.length || !merchantCandidates(await api.model(), [call.merchant]).length) return { applied: false };
+      const statement =
+        call.kind === "review"
+          ? db
+              .prepare("UPDATE merchant_enrichment SET state = 'review' WHERE merchant = ? AND state = 'pending' RETURNING merchant")
+              .bind(call.merchant)
+          : db
+              .prepare(
+                "UPDATE merchant_enrichment SET state = 'enriched', brand = ?, category = ?, domain = ?, icon = ?, evidence = ? " +
+                  "WHERE merchant = ? AND state = 'pending' RETURNING merchant",
+              )
+              .bind(call.brand, call.category, call.domain, call.icon ?? null, call.evidence, call.merchant);
+      return { applied: (await run(statement.all<{ merchant: string }>())).results.length === 1 };
+    }
+
     return {
       fetch: Effect.gen(function* () {
         const req = (yield* HttpServerRequest.HttpServerRequest).source as Request;
         const url = new URL(req.url);
         const path = url.pathname;
-        if (url.hostname !== instance.hostname) return HttpServerResponse.fromWeb(new Response(null, { status: 404 }));
+        if (url.hostname !== instance.hostname && !instance.hostAliases.includes(url.hostname))
+          return HttpServerResponse.fromWeb(new Response(null, { status: 404 }));
         if (env.FINANCE_CUTOVER_ACTIVE !== "true")
           return HttpServerResponse.fromWeb(new Response(null, { status: 503, headers: { "Cache-Control": "no-store" } }));
+        if (instance.hostAliases.includes(url.hostname) && (req.method === "GET" || req.method === "HEAD"))
+          return HttpServerResponse.fromWeb(Response.redirect(`https://${instance.hostname}${url.pathname}${url.search}`, 301));
         if (androidReleaseRoute(path)) {
           const signedIn = androidReleaseNeedsSession(path)
             ? Boolean(yield* Auth.sessionEmail(req, (yield* secrets).access.sessionSecret))
@@ -569,7 +614,42 @@ export default Cloudflare.Worker(
         const { access } = yield* secrets;
         const hook = path.match(/^\/hooks\/mono\/(\w+)\/([\w-]+)$/);
         let res: Response;
-        if (MCP.test(path) || androidNativeUpdateRoute(path) || androidApiRoute(path)) {
+        if (path === dotPath) {
+          const adapter = adapterIdentity();
+          if (!adapter) return HttpServerResponse.fromWeb(Response.json({ error: "not found" }, { status: 404 }));
+          const services = yield* Effect.context<RuntimeContext>();
+          const ctx = (yield* Cloudflare.WorkerExecutionContext).raw;
+          const run = Effect.runPromiseWith(services);
+          const api = financeApi(req, run, ctx);
+          res = yield* Effect.promise(() =>
+            handleDotCall(
+              req,
+              async (nonce, expiry) => {
+                const [claimed] = await run(
+                  db.batch<{ nonce: string }>([
+                    db
+                      .prepare("INSERT OR IGNORE INTO dot_adapter_nonces (nonce, expires) VALUES (?, ?) RETURNING nonce")
+                      .bind(nonce, expiry),
+                    db.prepare("DELETE FROM dot_adapter_nonces WHERE expires < ?").bind(Math.floor(Date.now() / 1000) - 5),
+                  ]),
+                );
+                return claimed.results.length === 1;
+              },
+              async (code) =>
+                (await import("./mcp-code.ts")).executeFinanceCode(
+                  api,
+                  "private-dot-adapter",
+                  ["finance:read", "finance:write"],
+                  code,
+                  true, // This signed route accepts only server-generated, allowlisted operations.
+                  true,
+                ),
+              adapter,
+              undefined,
+              (call) => runMerchant(call, api, run),
+            ),
+          );
+        } else if (MCP.test(path) || androidNativeUpdateRoute(path) || androidApiRoute(path)) {
           const services = yield* Effect.context<RuntimeContext>();
           const ctx = (yield* Cloudflare.WorkerExecutionContext).raw;
           const install = androidNativeUpdateRoute(path);

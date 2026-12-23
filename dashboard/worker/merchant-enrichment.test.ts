@@ -1,3 +1,4 @@
+import { PRIMARY_ID, accountFor } from "../app/domain/Identity.ts";
 import { test, expect } from "bun:test";
 import { Database } from "bun:sqlite";
 import type { Model, Rules } from "../app/domain/contracts.ts";
@@ -93,7 +94,7 @@ test("bank upserts can book repeated merchants without undoing merchant enrichme
     const at = "2026-12-10T12:00:00Z";
     db.query(upsertTxnQuery).run(
       id,
-      "revolut_member1",
+      accountFor("revolut", PRIMARY_ID),
       "2026-12-10",
       "api",
       pending,

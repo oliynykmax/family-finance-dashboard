@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID, ownerStyleKey } from "../../domain/Identity.ts";
 import { memberLabels } from "#domain/MemberLabels.ts";
 import type { JSX } from "@solidjs/web";
 import { type Accessor, createEffect, createMemo, createSignal, flush, For, Show } from "solid-js";
@@ -107,8 +108,8 @@ const WHO: Options = [
   [
     null,
     [
-      ["member1", memberLabels.member1],
-      ["member2", memberLabels.member2],
+      [PRIMARY_ID, memberLabels.member1],
+      [SECONDARY_ID, memberLabels.member2],
     ],
   ],
 ];
@@ -175,7 +176,7 @@ const PAGE = 40;
 
 interface Filters {
   readonly search: string;
-  readonly member: "all" | "member1" | "member2";
+  readonly member: "all" | typeof PRIMARY_ID | typeof SECONDARY_ID;
   readonly time: string;
   readonly type: string;
   readonly category: string;
@@ -262,7 +263,7 @@ function shownDays(days: ReadonlyArray<readonly [string, ReadonlyArray<Transacti
 }
 
 const Badge = (props: { readonly owner: Transaction["owner"] }) => (
-  <span class="badge" style={`--c: var(--${props.owner}); --c-ink: var(--${props.owner}-ink);`}>
+  <span class="badge" style={`--c: var(--${ownerStyleKey(props.owner)}); --c-ink: var(--${ownerStyleKey(props.owner)}-ink);`}>
     {(MEMBERS[props.owner] || "?")[0]}
   </span>
 );
@@ -514,7 +515,7 @@ export function PaymentsPage(props: PageProps) {
                   all="Everyone"
                   options={WHO}
                   value={f().member}
-                  changed={(value) => app.pickMember(value === "member1" || value === "member2" ? value : "all")}
+                  changed={(value) => app.pickMember(value === PRIMARY_ID || value === SECONDARY_ID ? value : "all")}
                 />
                 <FilterChip
                   name="Time"

@@ -1,17 +1,18 @@
+import { PRIMARY_ID, SECONDARY_ID } from "./Identity.ts";
 import { expect, test } from "bun:test";
 import type { Transaction } from "./contracts.ts";
 import { categoryHistory, historyMonths, monthTotals } from "./History.ts";
 import { monthSpending } from "./Spending.ts";
 
-const txn = (date: string, category: string, amount: number, flow = "expense", owner: Transaction["owner"] = "member1") =>
+const txn = (date: string, category: string, amount: number, flow = "expense", owner: Transaction["owner"] = PRIMARY_ID) =>
   ({ date, category, amount, flow, owner }) as unknown as Transaction;
 
 const txns = [
   txn("2026-09-03", "Salary", 3000, "income"),
   txn("2026-09-05", "Groceries", -200),
-  txn("2026-09-09", "Groceries", -50, "expense", "member2"),
+  txn("2026-09-09", "Groceries", -50, "expense", SECONDARY_ID),
   txn("2026-10-01", "Salary", 3100, "income"),
-  txn("2026-10-02", "Kela", 300, "income", "member2"),
+  txn("2026-10-02", "Kela", 300, "income", SECONDARY_ID),
   txn("2026-10-04", "Groceries", -120),
   // A refund nets into its category, so it lowers spending and is not income.
   txn("2026-10-06", "Groceries", 20),
@@ -40,7 +41,7 @@ test("a month's totals are its income and Analytics' spending, to today, for the
     { month: "2026-10", earned: 3400, spent: 500 },
     { month: "2026-09", earned: 3000, spent: 250 },
   ]);
-  expect(monthTotals(txns, "member1", ["2026-10", "2026-09"], today)).toEqual([
+  expect(monthTotals(txns, PRIMARY_ID, ["2026-10", "2026-09"], today)).toEqual([
     { month: "2026-10", earned: 3100, spent: 500 },
     { month: "2026-09", earned: 3000, spent: 200 },
   ]);

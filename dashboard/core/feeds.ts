@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
 // Bank API rows -> the statement row shape (build/history.json), so live rows get the same merchant keys, kinds and
 // details the categorization rules were written against. The Worker stores what these return.
 import { merchantKey } from "./merchant.ts";
@@ -68,7 +69,7 @@ const KINDS: Record<string, Record<string, string>> = {
     KÄTEISNOSTO: "ATM WITHDRAWAL",
     AUTOMAATTINOSTO: "ATM WITHDRAWAL",
   },
-  nordea_member2: { Korttiosto: "Card purchase", Palkka: "Salary", Pano: "Deposit" },
+  [accountFor("nordea", SECONDARY_ID)]: { Korttiosto: "Card purchase", Palkka: "Salary", Pano: "Deposit" },
   revolut: {
     CARD_PAYMENT: "Merchant",
     CARD_REFUND: "Refund",
@@ -111,15 +112,15 @@ export function fromEnableBanking(account: string, owner: string, t: EbTransacti
     ...(t.status === "PDNG" ? { pending: true as const } : {}),
   };
   if (account === "op") return row({ ...base, kind: KINDS.op[code] ?? code, counterparty: name, details: info.join(" | ") });
-  if (account === "nordea_member2") {
-    const kind = KINDS.nordea_member2[code] ?? (code === "Itsepalvelu" ? base.iban : code); // self-service payments: the statement shows the payee's IBAN
+  if (account === accountFor("nordea", SECONDARY_ID)) {
+    const kind = KINDS[accountFor("nordea", SECONDARY_ID)][code] ?? (code === "Itsepalvelu" ? base.iban : code); // self-service payments: the statement shows the payee's IBAN
     return row({ ...base, kind, counterparty: name, details: info.join(" | ") });
   }
   // Revolut: card payments name the shop as creditor; top-ups and pocket moves only in the remittance lines.
   const kind = KINDS.revolut[code] ?? code;
   let counterparty = name || info.at(-1) || code;
   if (code === "CARD_REFUND") counterparty = (info[0] ?? name).replace(/^Refund from /i, "");
-  if (account === "revolut_member2") {
+  if (account === accountFor("revolut", SECONDARY_ID)) {
     const details = code === "CARD_PAYMENT" ? `To: ${counterparty} | Card` : info.length ? `Reference: ${info[0]}` : "";
     return row({ ...base, kind: "", counterparty, details });
   }
@@ -178,7 +179,7 @@ export function fromT212(item: T212Item): FeedRow {
     id: `t212:${item.reference}`,
     date: t212Day(item),
     account: "t212",
-    owner: "member1",
+    owner: PRIMARY_ID,
     amount: round2(item.amount),
     amount_orig: round2(item.amount),
     currency: item.currency,
@@ -197,7 +198,7 @@ export function fromBybitCard(entry: { reference: string; timestamp: number; amo
     id: `bybit:funding:${entry.reference}`,
     date: helsinki.format(at).slice(0, 10),
     account: "bybit",
-    owner: "member1",
+    owner: PRIMARY_ID,
     amount,
     amount_orig: amount,
     currency: "EUR",

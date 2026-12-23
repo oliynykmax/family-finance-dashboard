@@ -3,7 +3,18 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = fileURLToPath(new URL("../../", import.meta.url));
-const ruleNames = ["merchants", "brands", "offsets", "rebook", "overrides", "places", "transferAliases", "accounts"];
+const ruleNames = [
+  "merchants",
+  "brands",
+  "offsets",
+  "rebook",
+  "overrides",
+  "places",
+  "transferAliases",
+  "accounts",
+  "transferPatterns",
+  "incomeEvents",
+];
 
 export async function staticData() {
   const rules: Record<string, unknown> = Object.fromEntries(

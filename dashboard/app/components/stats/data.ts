@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID } from "../../domain/Identity.ts";
 import { memberLabels } from "#domain/MemberLabels.ts";
 // The figures behind Yearly stats and the month and category pages, as app.html worked them out.
 import { GROUPS } from "#domain/categories.ts";
@@ -7,8 +8,12 @@ import { counts, type Member } from "#domain/Member.ts";
 import type { Theme } from "#domain/Theme.ts";
 import { monthsOf } from "../../routes.ts";
 
-export const WHO = ["member1", "member2", "joint"] as const;
-export const MEMBERS: Readonly<Record<Owner, string>> = { member1: memberLabels.member1, member2: memberLabels.member2, joint: "Joint" };
+export const WHO = [PRIMARY_ID, SECONDARY_ID, "joint"] as const;
+export const MEMBERS: Readonly<Record<Owner, string>> = {
+  [PRIMARY_ID]: memberLabels.member1,
+  [SECONDARY_ID]: memberLabels.member2,
+  joint: "Joint",
+};
 
 export interface Group {
   readonly id: string;

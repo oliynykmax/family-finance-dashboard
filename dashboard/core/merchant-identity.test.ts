@@ -1,3 +1,4 @@
+import { PRIMARY_ID } from "../app/domain/Identity.ts";
 import { expect, test } from "bun:test";
 import type { RawRow, Rules } from "../app/domain/contracts.ts";
 import { buildModel } from "./model.ts";
@@ -7,7 +8,7 @@ const payments = (keys: string[]) =>
     id: `payment-${i}`,
     date: "2026-12-08",
     account: "op",
-    owner: "member1",
+    owner: PRIMARY_ID,
     amount: -10,
     amount_orig: -10,
     currency: "EUR",

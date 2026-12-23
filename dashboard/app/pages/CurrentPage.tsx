@@ -1,3 +1,4 @@
+import { PRIMARY_ID } from "../domain/Identity.ts";
 import { memberLabels } from "#domain/MemberLabels.ts";
 import { createMemo, Show } from "solid-js";
 import { amount } from "#domain/format.ts";
@@ -49,7 +50,7 @@ export function CurrentPage(props: PageProps & { readonly month: () => string })
                       </strong>
                     </span>
                     <Show when={sel().member !== "all"}>
-                      <span>{sel().member === "member1" ? memberLabels.member1 : memberLabels.member2}</span>
+                      <span>{sel().member === PRIMARY_ID ? memberLabels.member1 : memberLabels.member2}</span>
                     </Show>
                   </div>
                   <div class="card">

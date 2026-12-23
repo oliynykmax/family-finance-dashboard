@@ -1,3 +1,4 @@
+import { SECONDARY_ID } from "../app/domain/Identity.ts";
 import { expect, test } from "bun:test";
 import type { Balance } from "../app/domain/NetWorth.ts";
 import { reconcileTransit, type Observed } from "./transit.ts";
@@ -15,7 +16,7 @@ const debit: Observed = {
   id: "a",
   date: "2026-12-01",
   account: "nordea",
-  owner: "member2",
+  owner: SECONDARY_ID,
   amount: -120,
   amount_orig: -120,
   currency: "EUR",

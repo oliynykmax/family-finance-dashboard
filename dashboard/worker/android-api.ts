@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID } from "../app/domain/Identity.ts";
 import { z } from "zod";
 import { androidApiPrefix } from "./android-api-route.ts";
 import { analytics, payments, snapshot, type PaymentsFilter } from "./android-views.ts";
@@ -12,7 +13,7 @@ const bad = () => respond({ error: "Invalid request" }, 400);
 
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const day = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
-const owner = z.enum(["", "member1", "member2", "joint"]);
+const owner = z.enum(["", PRIMARY_ID, SECONDARY_ID, "joint"]);
 const filterText = z.string().max(512);
 const paymentInput: z.ZodType<PaymentsFilter> = z
   .strictObject({

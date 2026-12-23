@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID } from "../domain/Identity.ts";
 import { memberLabels } from "#domain/MemberLabels.ts";
 import { monthLabel } from "#domain/format.ts";
 import type { JSX } from "@solidjs/web";
@@ -284,17 +285,17 @@ export const PageHeading = (props: { readonly heading: Heading; readonly on: Hea
       <button
         type="button"
         class="member-cycle"
-        aria-label={`People: ${props.heading.member === "all" ? "Both" : props.heading.member === "member1" ? memberLabels.member1 : props.heading.member === "member2" ? memberLabels.member2 : "None"}. Change selection`}
+        aria-label={`People: ${props.heading.member === "all" ? "Both" : props.heading.member === PRIMARY_ID ? memberLabels.member1 : props.heading.member === SECONDARY_ID ? memberLabels.member2 : "None"}. Change selection`}
         onClick={() =>
-          props.on.pickedMember(props.heading.member === "all" ? "member1" : props.heading.member === "member1" ? "member2" : "all")
+          props.on.pickedMember(props.heading.member === "all" ? PRIMARY_ID : props.heading.member === PRIMARY_ID ? SECONDARY_ID : "all")
         }
       >
         <span>
           {props.heading.member === "all"
             ? "Both"
-            : props.heading.member === "member1"
+            : props.heading.member === PRIMARY_ID
               ? memberLabels.member1
-              : props.heading.member === "member2"
+              : props.heading.member === SECONDARY_ID
                 ? memberLabels.member2
                 : "None"}
         </span>

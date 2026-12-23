@@ -1,7 +1,36 @@
+import { assertIdentity } from "../app/domain/Identity.ts";
 // Server-only instance configuration. Never include secret values here.
 import config from "../instance.local.json";
-export const instance = config;
+type AdapterConfig = { publicKey: { kty: "EC"; crv: "P-256"; x: string; y: string }; expires: string };
+export const instance = config as Omit<typeof config, "dotAdapter" | "hostAliases"> & {
+  dotAdapter: AdapterConfig | null;
+  hostAliases: readonly string[];
+};
+export const adapterIdentity = () =>
+  instance.dotAdapter
+    ? {
+        publicKey: instance.dotAdapter.publicKey,
+        audience: `https://${instance.hostname}/api/dot-adapter`,
+        expiresAt: Date.parse(instance.dotAdapter.expires),
+      }
+    : null;
 export function assertDeployable() {
+  assertIdentity();
+  if (!["custom-domain", "service-binding"].includes(instance.ingressMode)) throw new Error("Unsupported ingress mode");
+  if (!instance.hostAliases.every((host) => /^[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(host) && host !== instance.hostname))
+    throw new Error("Invalid host aliases");
+  const adapter = adapterIdentity();
+  if (
+    adapter &&
+    (!Number.isFinite(adapter.expiresAt) ||
+      adapter.expiresAt <= Date.now() ||
+      adapter.publicKey.kty !== "EC" ||
+      adapter.publicKey.crv !== "P-256" ||
+      ![adapter.publicKey.x, adapter.publicKey.y].every((v) => /^[A-Za-z0-9_-]{43}$/.test(v)))
+  )
+    throw new Error("Invalid signed adapter identity");
+  if (!/^[a-zA-Z0-9_-]{1,100}$/.test(instance.secretsStoreName)) throw new Error("Invalid Secrets Store name");
+  if (!Object.values(instance.secretNames).every((name) => /^[A-Z][A-Z0-9_]{2,100}$/.test(name))) throw new Error("Invalid secret names");
   const id = /^[a-f0-9]{32}$/;
   if (
     !id.test(instance.accountId) ||

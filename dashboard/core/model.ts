@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
 import { memberLabels } from "../app/domain/MemberLabels.ts";
 // Turns raw transactions (statement history and live bank rows) into what the dashboard shows: a category, flow,
 // brand and map place for every row, plus subscriptions and account coverage. A port of pipeline/build.py and
@@ -76,21 +77,21 @@ export const INCOME = [
 const FAMILY: ReadonlyArray<readonly [RegExp, string]> = [
   [/^monobank$/, "self"],
   [/pocket|savings|flexible cash funds|^exchanged to|^open banking top-up$/, "self"],
-  [/^bybit eu gmbh$/, "member1"],
+  [/^bybit eu gmbh$/, PRIMARY_ID],
   [/^fxflat bank$|^trading eu gmbh|^adyen|^jp morgan bank deposit$/, "t212"],
 ];
 
 export const ACCOUNTS: Readonly<Record<string, readonly [string, string, string, string]>> = {
   // key: [label, bank, kind, logo domain]; also the order accounts are listed in
-  revolut_member1: [`Revolut (${memberLabels.member1})`, "Revolut", "Personal account", "revolut.com"],
+  [accountFor("revolut", PRIMARY_ID)]: [`Revolut (${memberLabels.member1})`, "Revolut", "Personal account", "revolut.com"],
   op: ["OP current account", "OP", "Current account", "op.fi"],
   bybit: ["Bybit EU", "Bybit EU", "Exchange", "bybit.eu"],
   t212: ["Trading 212 card", "Trading 212", "Card", "trading212.com"],
-  monobank_member1: [`Monobank (${memberLabels.member1}, UAH)`, "Monobank", "Card in UAH", "monobank.ua"],
-  revolut_member2: [`Revolut (${memberLabels.member2})`, "Revolut", "Personal account", "revolut.com"],
-  nordea_member1: [`Nordea (${memberLabels.member1})`, "Nordea", "Current account", "nordea.fi"],
-  nordea_member2: [`Nordea (${memberLabels.member2})`, "Nordea", "Current account", "nordea.fi"],
-  monobank_member2: [`Monobank (${memberLabels.member2}, UAH)`, "Monobank", "Card in UAH", "monobank.ua"],
+  [accountFor("monobank", PRIMARY_ID)]: [`Monobank (${memberLabels.member1}, UAH)`, "Monobank", "Card in UAH", "monobank.ua"],
+  [accountFor("revolut", SECONDARY_ID)]: [`Revolut (${memberLabels.member2})`, "Revolut", "Personal account", "revolut.com"],
+  [accountFor("nordea", PRIMARY_ID)]: [`Nordea (${memberLabels.member1})`, "Nordea", "Current account", "nordea.fi"],
+  [accountFor("nordea", SECONDARY_ID)]: [`Nordea (${memberLabels.member2})`, "Nordea", "Current account", "nordea.fi"],
+  [accountFor("monobank", SECONDARY_ID)]: [`Monobank (${memberLabels.member2}, UAH)`, "Monobank", "Card in UAH", "monobank.ua"],
   revolut_joint: ["Revolut joint", "Revolut", "Joint account", "revolut.com"],
   cash: ["Cash", "Cash", "Cash", ""],
 };
@@ -123,13 +124,27 @@ const matches = (r: Row, want: Match) => Object.entries(want).every(([k, v]) => 
 export function familyPeer(
   row: Pick<RawRow, "account" | "kind" | "merchant">,
   aliases: Readonly<Record<string, string>> = {},
+  patterns: ReadonlyArray<{ pattern: string; peer: string }> = [],
 ): string | null {
   const alias = Object.hasOwn(aliases, row.merchant) ? aliases[row.merchant] : undefined;
-  if (alias && ["member1", "member2", "joint", "self", "cash"].includes(alias)) return alias;
+  if (alias && [PRIMARY_ID, SECONDARY_ID, "joint", "self", "cash"].includes(alias)) return alias;
+  for (const entry of patterns.slice(0, 100)) {
+    if (
+      ![PRIMARY_ID, SECONDARY_ID, "joint", "self", "cash"].includes(entry.peer) ||
+      entry.pattern.length > 300 ||
+      row.merchant.length > 300
+    )
+      continue;
+    try {
+      if (new RegExp(entry.pattern).test(row.merchant)) return entry.peer;
+    } catch {
+      /* Invalid local rule is ignored. */
+    }
+  }
   if (row.account === "op" && row.kind === "CASH DEPOSIT") return "cash";
   for (const [pat, peer] of FAMILY) {
     if (pat.test(row.merchant)) {
-      if (peer === "t212") return row.account !== "t212" ? "member1" : "self";
+      if (peer === "t212") return row.account !== "t212" ? PRIMARY_ID : "self";
       return peer;
     }
   }
@@ -152,6 +167,8 @@ function classify(
   suggestions: Suggestions,
   merchantName?: string,
   aliases: Readonly<Record<string, string>> = {},
+  patterns: ReadonlyArray<{ pattern: string; peer: string }> = [],
+  incomeEvents: ReadonlyArray<{ date: string; accounts: ReadonlyArray<string>; category: string }> = [],
 ) {
   if (
     row.source === "api" &&
@@ -163,7 +180,7 @@ function classify(
     Object.assign(row, { flow: "transfer", category: "Transfer", peer: "", confidence: "high", note: "Revolut internal transfer" });
     return;
   }
-  const peer = familyPeer(row, aliases);
+  const peer = familyPeer(row, aliases, patterns);
   if (peer) {
     Object.assign(row, { flow: "transfer", peer: peer === row.owner ? "self" : peer, category: "Transfer" });
     return;
@@ -195,6 +212,10 @@ function classify(
   if (!c) c = { category: income ? "Other income" : "Other spending", confidence: "unknown", note: "New merchant, not in the rules yet" };
   let cat = income && c.income_category ? c.income_category : c.category;
   if (!income && INCOME.includes(cat)) cat = "Other spending";
+  if (income) {
+    const event = incomeEvents.find((e) => e.date === row.date && e.accounts.includes(row.account) && INCOME.includes(e.category));
+    if (event) cat = event.category;
+  }
   // Money back from a shop lowers spending in that shop's category instead of counting as income.
   row.flow = SPENDING.includes(cat) ? "expense" : "income";
   row.category = cat;
@@ -365,9 +386,9 @@ const MAPPED = new Set([
 function isCard(r: Row) {
   const a = r.account;
   return (
-    (a === "revolut_member2" && r.details.includes("| Card")) ||
-    ((a === "revolut_member1" || a === "revolut_joint") && r.kind === "Merchant") ||
-    ((a === "t212" || a === "nordea_member2") && r.kind === "Card purchase") ||
+    (a === accountFor("revolut", SECONDARY_ID) && r.details.includes("| Card")) ||
+    ((a === accountFor("revolut", PRIMARY_ID) || a === "revolut_joint") && r.kind === "Merchant") ||
+    ((a === "t212" || a === accountFor("nordea", SECONDARY_ID)) && r.kind === "Card purchase") ||
     (a === "op" && r.kind === "CARD PAYMENT")
   );
 }
@@ -375,8 +396,8 @@ function isCard(r: Row) {
 function namedCity(r: Row) {
   const d = r.details;
   let text = "";
-  if (r.account === "revolut_member2") text = d.split(" | ").find((s) => s.startsWith("To: ")) ?? "";
-  else if (r.account === "nordea_member2") text = d.split(" | ").at(-1) ?? "";
+  if (r.account === accountFor("revolut", SECONDARY_ID)) text = d.split(" | ").find((s) => s.startsWith("To: ")) ?? "";
+  else if (r.account === accountFor("nordea", SECONDARY_ID)) text = d.split(" | ").at(-1) ?? "";
   else if (r.account === "op") text = d.split(" | ")[0] ?? "";
   const m = [r.brand, r.counterparty, text].join(" ").toLowerCase().match(ALIAS);
   return m ? (CITY_OF_ALIAS[m[1]] ?? "") : "";
@@ -569,7 +590,8 @@ export function buildModel(
         confidence: "high",
         note: "Manual category",
       });
-    } else classify(r, rules.merchants, suggestions, merchantNames.get(r.id), rules.transferAliases);
+    } else
+      classify(r, rules.merchants, suggestions, merchantNames.get(r.id), rules.transferAliases, rules.transferPatterns, rules.incomeEvents);
   }
   for (const r of all) {
     if (r.account === "op" && r.kind === "CASH DEPOSIT") Object.assign(r, { peer: "joint", note: "Cash deposited" });
