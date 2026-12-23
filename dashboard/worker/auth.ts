@@ -36,7 +36,7 @@ export function cookie(req: Request, name: string) {
 }
 
 const setCookie = (name: string, value: string, maxAge: number) =>
-  `${name}=${value}; Path=/; Member A-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+  `${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 
 /** The signed-in email, or undefined. */
 export const sessionEmail = (req: Request, secret: string) =>

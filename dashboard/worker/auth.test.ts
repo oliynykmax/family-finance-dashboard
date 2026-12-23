@@ -17,6 +17,7 @@ test("Access login checks state, nonce, issuer and audience before creating a se
   const authorize = new URL(login.headers.get("location")!);
   expect(authorize.origin + authorize.pathname).toBe(`${issuer}/authorization`);
   expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
+  for (const cookie of login.headers.getSetCookie()) expect(cookie).toContain("; Max-Age=600; HttpOnly; Secure; SameSite=Lax");
   const cookies = login.headers
     .getSetCookie()
     .map((c) => c.split(";")[0])
@@ -60,6 +61,11 @@ test("Access login checks state, nonce, issuer and audience before creating a se
   expect(response.status).toBe(302);
   expect(response.headers.get("location")).toBe("/authorize?client_id=test");
   const session = response.headers.getSetCookie().find((c) => c.startsWith("access_session="))!;
+  expect(session).toContain("; Max-Age=86400; HttpOnly; Secure; SameSite=Lax");
+  expect(response.headers.getSetCookie().filter((c) => !c.startsWith("access_session="))).toHaveLength(4);
+  for (const cookie of response.headers.getSetCookie().filter((c) => !c.startsWith("access_session=")))
+    expect(cookie).toContain("; Max-Age=0;");
+  expect(Auth.logout().headers.getSetCookie()[0]).toContain("access_session=; Path=/; Max-Age=0;");
   expect(
     await Effect.runPromise(Auth.sessionEmail(new Request("https://fin.example", { headers: { cookie: session } }), config.sessionSecret)),
   ).toBe([...Auth.ALLOWED][0]);
