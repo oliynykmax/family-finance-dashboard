@@ -3,6 +3,7 @@ import legacyLabels from "../../member-labels.local.json";
 import profile from "../../members.local.toml";
 
 export type HouseholdMember = { readonly id: string; readonly label: string };
+export type ResolvedHousehold = { readonly members: readonly HouseholdMember[]; readonly joint: boolean; readonly jointLabel?: string };
 export type HouseholdProfile = {
   readonly members: readonly HouseholdMember[];
   readonly joint?: boolean;
@@ -16,7 +17,7 @@ const fallback = [
 export function resolveHousehold(
   input: HouseholdProfile,
   legacy: readonly HouseholdMember[] = fallback,
-): { readonly members: readonly HouseholdMember[]; readonly joint: boolean } {
+): ResolvedHousehold {
   if (
     !input ||
     Object.keys(input).some((key) => !["members", "joint", "jointLabel"].includes(key)) ||
@@ -27,7 +28,7 @@ export function resolveHousehold(
   )
     throw new Error("Invalid household profile");
   const members: readonly HouseholdMember[] = input.members.length ? (input.members as readonly HouseholdMember[]) : legacy;
-  const reserved = new Set(["joint", "all", "none", "self", "cash", "constructor", "prototype", "__proto__"]);
+
   if (
     !members.length ||
     members.some(
@@ -35,8 +36,7 @@ export function resolveHousehold(
         !m ||
         Object.keys(m).some((key) => !["id", "label"].includes(key)) ||
         typeof m.id !== "string" ||
-        !/^[a-z][a-z0-9_]{0,20}$/.test(m.id) ||
-        reserved.has(m.id) ||
+        !validMemberId(m.id) ||
         typeof m.label !== "string" ||
         !m.label.trim() ||
         /[\p{Cc}]/u.test(m.label),
@@ -44,11 +44,17 @@ export function resolveHousehold(
     new Set(members.map((m) => m.id)).size !== members.length
   )
     throw new Error("Invalid or overlapping household IDs and labels");
-  return { members, joint: input.joint ?? members.length > 1 };
+  return { members, joint: input.joint ?? members.length > 1, ...(input.jointLabel === undefined ? {} : { jointLabel: input.jointLabel }) };
 }
-export const household = resolveHousehold(config);
+const reserved = new Set(["joint", "all", "none", "self", "cash", "constructor", "prototype", "__proto__"]);
+export function validMemberId(id: string) { return /^[a-z][a-z0-9_]{0,20}$/.test(id) && !reserved.has(id); }
+export const seedHousehold = resolveHousehold(config);
+export const household = resolveHousehold((globalThis as { __financeHousehold?: HouseholdProfile }).__financeHousehold ?? seedHousehold, seedHousehold.members);
+export const rosterOwners = (roster: ResolvedHousehold) => [...roster.members.map((m) => m.id), ...(roster.joint ? ["joint"] : [])];
+export const rosterLabel = (roster: ResolvedHousehold, id: string) => id === "joint" ? (roster.jointLabel ?? legacyLabels.joint) : roster.members.find((m) => m.id === id)?.label ?? id;
+export const LEGACY_SECONDARY_ID = seedHousehold.members[1]?.id ?? "";
 export const MEMBER_IDS: string[] = household.members.map((m) => m.id);
-export const OWNER_IDS: string[] = [...MEMBER_IDS, ...(household.joint ? ["joint"] : [])];
+export const OWNER_IDS: string[] = rosterOwners(household);
 export const isMember = (id: string) => MEMBER_IDS.includes(id);
 export const isOwner = (id: string) => OWNER_IDS.includes(id);
 export const PRIMARY_ID: string = MEMBER_IDS[0];
@@ -56,7 +62,7 @@ export const PRIMARY_ID: string = MEMBER_IDS[0];
 export const SECONDARY_ID: string = MEMBER_IDS[1] ?? "";
 export const accountFor = <P extends string, O extends string>(provider: P, owner: O) => `${provider}_${owner}` as const;
 export const labelFor = (id: string) =>
-  id === "joint" ? (config.jointLabel ?? legacyLabels.joint) : (household.members.find((m) => m.id === id)?.label ?? id);
+  rosterLabel(household, id);
 export const ownerColor = (owner: string) => {
   if (owner === "joint") return "var(--joint)";
   const index = MEMBER_IDS.indexOf(owner);

@@ -1,4 +1,4 @@
-import { OWNER_IDS, labelFor } from "../app/domain/Identity.ts";
+import { household, rosterLabel, rosterOwners } from "../app/domain/Identity.ts";
 import type { Model, Transaction } from "../app/domain/contracts.ts";
 import type { financeFunctions } from "./mcp-code.ts";
 
@@ -355,7 +355,8 @@ export async function analytics(
   return out;
 }
 
-export async function snapshot(finance: Pick<Finance, "plan" | "transactions" | "netWorth" | "accounts" | "dataStatus">) {
+export async function snapshot(finance: Pick<Finance, "plan" | "transactions" | "netWorth" | "accounts" | "dataStatus"> & Partial<Pick<Finance, "members">>) {
+  const roster = await finance.members?.() ?? household;
   const p = await finance.plan(undefined);
   const rows = await finance.transactions(undefined);
   const w = await finance.netWorth();
@@ -378,7 +379,7 @@ export async function snapshot(finance: Pick<Finance, "plan" | "transactions" | 
       t.flow,
     ]);
   return {
-    members: OWNER_IDS.map((id) => ({ id, label: labelFor(id) })),
+    members: rosterOwners(roster).map((id) => ({ id, label: rosterLabel(roster, id) })),
     month: p.month,
     income,
     plan: p.total,

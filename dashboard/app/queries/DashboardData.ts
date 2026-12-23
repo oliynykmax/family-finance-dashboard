@@ -2,6 +2,7 @@ import { type Accessor, createSignal } from "solid-js";
 import { Schema } from "effect";
 import { type DashboardData, Data, Rules } from "#domain/contracts.ts";
 import { withMerchantLogos, withMerchantProfiles } from "../../core/merchant-enrichment.ts";
+import { household } from "#domain/Identity.ts";
 import { buildModel } from "../../core/model.ts";
 
 declare const PRODUCTION: boolean; // set by scripts/page.ts
@@ -10,6 +11,7 @@ declare global {
   interface Window {
     // Set by src/app.html, which starts the first loads before this bundle arrives.
     firstLoads?: Partial<Record<string, Promise<Response>>>;
+    firstData?: Promise<unknown>;
   }
 }
 
@@ -21,6 +23,12 @@ function firstLoad(path: string) {
 }
 
 export async function getJson(path: string, method = "GET"): Promise<unknown> {
+  if (method === "GET" && path === "/api/data" && window.firstData) {
+    const value = window.firstData;
+    delete window.firstData;
+    void firstLoad(path);
+    return value;
+  }
   const response = await ((method === "GET" && firstLoad(path)) || fetch(path, { method, cache: "no-store", redirect: "manual" }));
   if (response.status === 401 || response.type === "opaqueredirect") {
     location.assign("/auth/login");
@@ -71,7 +79,13 @@ export const pending = <A>(): Query<A> => ({ value: () => undefined, failed: () 
 // Every page reads this one value: the bank rows and the rules, categorised by buildModel as of `today`.
 export const dashboardData = (today: string): Query<DashboardData> =>
   query(async () => {
-    const [data, rules] = await Promise.all([getJson("/api/data").then(decode(Data)), getJson("/rules.json").then(decode(Rules))]);
+    const [raw, rules] = await Promise.all([getJson("/api/data"), getJson("/rules.json").then(decode(Rules))]);
+    const roster = (raw as { household?: unknown }).household;
+    if (roster && JSON.stringify(roster) !== JSON.stringify(household)) {
+      location.reload();
+      throw new Error("Household changed; reloading.");
+    }
+    const data = decode(Data)(raw);
     const merged = withMerchantLogos(withMerchantProfiles(rules, data.merchantProfiles ?? []), data.merchantLogos ?? []);
     return {
       model: buildModel(data.rows, merged, { today, edits: data.edits, deleted: data.deleted }),

@@ -1,4 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
+import { PRIMARY_ID, LEGACY_SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
 // Bank API rows -> the statement row shape (build/history.json), so live rows get the same merchant keys, kinds and
 // details the categorization rules were written against. The Worker stores what these return.
 import { merchantKey } from "./merchant.ts";
@@ -134,7 +134,7 @@ export function fromEnableBanking(account: string, owner: string, t: EbTransacti
   const kind = KINDS.revolut[code] ?? code;
   let counterparty = name || info.at(-1) || code;
   if (code === "CARD_REFUND") counterparty = (info[0] ?? name).replace(/^Refund from /i, "");
-  if (account === accountFor("revolut", SECONDARY_ID)) {
+  if (account === accountFor("revolut", LEGACY_SECONDARY_ID)) {
     const details = code === "CARD_PAYMENT" ? `To: ${counterparty} | Card` : info.length ? `Reference: ${info[0]}` : "";
     return row({ ...base, kind: "", counterparty, details });
   }

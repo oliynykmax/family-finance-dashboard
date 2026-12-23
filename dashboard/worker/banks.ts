@@ -1,4 +1,4 @@
-import { PRIMARY_ID, household, isOwner } from "../app/domain/Identity.ts";
+import { PRIMARY_ID, household, rosterOwners, type ResolvedHousehold } from "../app/domain/Identity.ts";
 // Reads the banks. Each fetcher returns raw rows in the statement shape (core/feeds.ts) for one feed; the Worker
 // stores them and the browser categorizes them.
 import * as Effect from "effect/Effect";
@@ -73,11 +73,12 @@ const ebToken = (pem: string, appId: string) =>
   });
 
 /** Our account name for each Enable Banking account; an IBAN that two people's sessions share is the joint account. */
-export function ebAccounts(sessions: EbSessions) {
+export function ebAccounts(sessions: EbSessions, roster: ResolvedHousehold = household) {
+  const owners = rosterOwners(roster);
   const revolutOwners = new Map<string, Set<string>>();
   for (const [key, session] of Object.entries(sessions)) {
     const [bank, owner] = key.split("/") as [string, string];
-    if (!isOwner(owner)) throw new Error("Bank session references an unknown household owner");
+    if (!owners.includes(owner)) throw new Error("Bank session references an unknown household owner");
     if (bank !== "Revolut") continue;
     for (const account of session.accounts) {
       if (account.currency !== "EUR" || !account.iban) continue;
@@ -106,7 +107,7 @@ export function ebAccounts(sessions: EbSessions) {
     for (const a of s.accounts) {
       if (a.currency !== "EUR" || !a.iban) continue;
       const joint = bank === "Revolut" && (revolutOwners.get(a.iban)?.size ?? 0) > 1;
-      if (joint && !household.joint) throw new Error("Shared bank account requires joint ownership to be enabled");
+      if (joint && !roster.joint) throw new Error("Shared bank account requires joint ownership to be enabled");
       const account =
         bank === "OP"
           ? who === PRIMARY_ID

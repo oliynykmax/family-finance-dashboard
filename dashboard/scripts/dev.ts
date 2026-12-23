@@ -195,7 +195,7 @@ const server = Bun.serve({
           });
         }
       return Response.json(
-        { rows, feeds, checkedAt, edits: [...edits.values()], deleted: [...deleted.values()], merchantLogos: [...logos.values()] },
+        { household, rows, feeds, checkedAt, edits: [...edits.values()], deleted: [...deleted.values()], merchantLogos: [...logos.values()] },
         noStore,
       );
     },

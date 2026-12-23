@@ -17,5 +17,5 @@ test("import is idempotent and preserves unrelated rows", async () => {
 test("invalid data and duplicate IDs fail before emitting SQL", () => {
   expect(() => importSql([row, row])).toThrow();
   expect(() => importSql([{ ...row, date: "2026-02-31" }])).toThrow();
-  expect(() => importSql([{ ...row, owner: "unknown" }])).toThrow();
+  expect(() => importSql([{ ...row, owner: "INVALID!" }])).toThrow();
 });

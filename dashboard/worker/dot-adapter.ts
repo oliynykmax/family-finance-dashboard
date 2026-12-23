@@ -1,4 +1,4 @@
-import { OWNER_IDS } from "../app/domain/Identity.ts";
+import { validMemberId } from "../app/domain/Identity.ts";
 import { z } from "zod";
 import { type MerchantCall, parseMerchantCall } from "./merchant-enrichment.ts";
 
@@ -51,7 +51,7 @@ export function buildDotCall(name: string, args: Record<string, unknown>) {
         .strictObject({
           from: date.optional(),
           to: date.optional(),
-          who: z.enum(OWNER_IDS).optional(),
+          who: z.string().refine((id) => id === "joint" || validMemberId(id)).optional(),
           flow: z.enum(["expense", "income", "transfer", "offset"]).optional(),
           category: text(100).optional(),
           search: text(100).optional(),

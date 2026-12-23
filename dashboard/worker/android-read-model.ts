@@ -1,3 +1,4 @@
+import { household, type ResolvedHousehold } from "../app/domain/Identity.ts";
 import { buildModel } from "../core/model.ts";
 import { type MerchantProfile, withMerchantProfiles } from "../core/merchant-enrichment.ts";
 import type { Deletion, Edit, RawRow, Rules } from "../app/domain/contracts.ts";
@@ -24,14 +25,17 @@ const maxCachedChars = 4_000_000;
 /** One instance per Worker deployment/binding, serving the same canonical household ledger after authorization. */
 export function androidReadModel() {
   let rulesForDeployment: Rules | undefined;
-  let cached: { token: string; day: string; model: Model } | undefined;
+  let cached: { token: string; day: string; rosterKey: string; model: Model } | undefined;
 
   return async (
     day: string,
     snapshot: (token: string | null) => Promise<ReadonlyArray<ReadonlyArray<unknown>>>,
     loadRules: () => Promise<Rules>,
+    roster: ResolvedHousehold = household,
   ): Promise<Model> => {
-    const candidate = cached?.day === day ? cached : undefined;
+    const rosterKey = JSON.stringify(roster);
+    const observed = cached;
+    const candidate = observed?.day === day && observed.rosterKey === rosterKey ? observed : undefined;
     const [[revisions, rows, edits, deleted, profiles], rules] = await Promise.all([
       snapshot(candidate?.token ?? null) as Promise<Snapshot>,
       rulesForDeployment ?? loadRules(),
@@ -42,17 +46,17 @@ export function androidReadModel() {
     const model = buildModel(
       rows.map(({ row }) => JSON.parse(row) as RawRow),
       withMerchantProfiles(rules, profiles),
-      { today: day, edits, deleted },
+      { today: day, edits, deleted, roster },
     );
     // No request awaits or consumes another request's in-flight I/O. A slow earlier snapshot cannot
     // displace one installed while it awaited D1. A unique DB revision is still checked on every hit.
-    if (cached === candidate || !cached || cached.day < day) {
+    if (cached === observed || !cached || cached.day < day) {
       const rowCount = rows.length + edits.length + deleted.length + profiles.length;
       const chars =
         rows.reduce((sum, { row }) => sum + row.length, 0) +
         edits.reduce((sum, { target, category }) => sum + target.length + category.length, 0) +
         profiles.reduce((sum, profile) => sum + Object.values(profile).reduce((n, value) => n + (value?.length ?? 0), 0), 0);
-      cached = token && rowCount <= maxCachedRows && chars <= maxCachedChars ? { token, day, model } : undefined;
+      cached = token && rowCount <= maxCachedRows && chars <= maxCachedChars ? { token, day, rosterKey, model } : undefined;
     }
     return model;
   };

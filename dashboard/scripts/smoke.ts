@@ -1,4 +1,4 @@
-import { MEMBER_IDS, OWNER_IDS, labelFor } from "../app/domain/Identity.ts";
+import { MEMBER_IDS, OWNER_IDS, household, labelFor } from "../app/domain/Identity.ts";
 import { chromium } from "playwright-core";
 const port = "5197";
 const origin = `http://127.0.0.1:${port}`;
@@ -76,6 +76,19 @@ try {
   for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Toggle theme" }).click();
   if (await page.locator(".classic-payment-icon").count()) throw new Error("Classic payment icons rendered");
   if (await page.locator("html[data-payment-icons]").count()) throw new Error("Legacy theme icon toggle still active");
+  // Same compiled frontend, different persisted roster returned by its normal data endpoint.
+  const runtimeMember = { id: "runtime_added", label: "Runtime added person" };
+  await page.route(origin + "/api/data", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { household: typeof household; rows: Record<string, unknown>[] };
+    body.household = { ...household, members: [...household.members, runtimeMember] };
+    body.rows.push({ ...body.rows[0], id: "runtime-fixture", owner: runtimeMember.id, account: "revolut_runtime_added", amount: -12, amount_orig: -12, counterparty: "Runtime fixture", merchant: "runtime fixture", kind: "", peer: undefined });
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(origin + "/payments");
+  const runtimeFilter = page.getByRole("combobox", { name: "Who", exact: true });
+  await runtimeFilter.selectOption(runtimeMember.id);
+  await page.getByRole("button", { name: /Runtime added person/ }).first().waitFor({ state: "visible" });
   if (errors.length || extern.length) throw new Error(`Unexpected browser events: ${JSON.stringify({ errors, extern })}`);
   console.log("Analytics, plan save/reload and payment list verified; no external requests or page errors.");
 } finally {

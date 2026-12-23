@@ -8,7 +8,7 @@ import { z } from "zod";
 import { androidApiRoute } from "./android-api-route.ts";
 import { serveAndroidApi } from "./android-api.ts";
 import { androidNativeUpdateRoute } from "./android-release.ts";
-import { DESCRIPTION, executeFinanceCode, READ, WRITE, type FinanceApi } from "./mcp-code.ts";
+import { DESCRIPTION, executeFinanceCode, READ, WRITE, MEMBERS_WRITE, type FinanceApi } from "./mcp-code.ts";
 import { LOGO_WRITE, registerMerchantLogoTool, type SaveMerchantLogo } from "./mcp-merchant-logo.ts";
 export type { FinanceApi } from "./mcp-code.ts";
 
@@ -53,6 +53,7 @@ ${d.redirectIsLoopback ? "<p><strong>This sends access to an app on your compute
 <form method="post"><input type="hidden" name="handle" value="${escape(handle)}"><input type="hidden" name="scope" value="${READ}">
 <input type="hidden" name="planAndPaymentWrites" value="1">
 ${scope(READ, "Read payments, including deleted payments, monthly spending plans, balances and account history")}
+${scope(MEMBERS_WRITE, "Add or rename ledger members (does not grant login access)")}
 ${scope(LOGO_WRITE, "Upload or replace merchant logos")}
 ${scope(WRITE, "Edit spending plans and budget items, delete or restore payments, change categories and merchant names, and refresh bank feeds")}
 <div class="row"><button name="decision" value="approve">Allow</button><button name="decision" value="deny">Deny</button></div></form></body></html>`;
@@ -95,7 +96,7 @@ export function handle(
     authorizeEndpoint: "/authorize",
     tokenEndpoint: "/oauth/token",
     clientRegistrationEndpoint: "/oauth/register",
-    scopesSupported: [READ, WRITE, LOGO_WRITE],
+    scopesSupported: [READ, WRITE, LOGO_WRITE, MEMBERS_WRITE],
     requiredScopes: [READ],
     accessTokenTTL: 3600,
     refreshTokenTTL: 90 * 86400,
@@ -133,7 +134,7 @@ async function authorize(req: Request, oauth: OAuthHelpers, email: string | unde
       const denied = await oauth.denyConsent(req, handle);
       return new Response(null, { status: 302, headers: denied.headers });
     }
-    const scope = [...new Set([READ, ...form.getAll("scope").map(text)])].filter((s) => s === READ || s === WRITE || s === LOGO_WRITE);
+    const scope = [...new Set([READ, ...form.getAll("scope").map(text)])].filter((s) => s === READ || s === WRITE || s === LOGO_WRITE || s === MEMBERS_WRITE);
     const approved = await oauth.approveConsent(req, handle, { scope });
     const { redirectTo } = await oauth.completeAuthorization({
       request: approved.request,

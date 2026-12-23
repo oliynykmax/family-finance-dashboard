@@ -30,7 +30,7 @@ const payments = MEMBER_IDS.map((owner, i) => ({
 }));
 const sql = importSql(payments);
 for (const p of payments) if (!sql.includes(`"owner":"${p.owner}"`)) throw new Error("Owner lost on import");
-rejected(() => importSql([{ ...payments[0], owner: "unknown_test_owner" }]));
+rejected(() => importSql([{ ...payments[0], owner: "INVALID!" }]));
 const raw: RawRow[] = payments.map(({ id, owner, account, date, amount, counterparty }) => ({
   id,
   owner,

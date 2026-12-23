@@ -1,4 +1,4 @@
-import { MEMBER_IDS, accountFor } from "../app/domain/Identity.ts";
+import { MEMBER_IDS, accountFor, household, type ResolvedHousehold } from "../app/domain/Identity.ts";
 // The family finance Worker: Cloudflare Access sign-in in front of everything, the app's static files, the raw transactions
 // from D1, and the bank feeds (cron four times a day, on open when the data is older than 15 minutes, and Monobank
 // webhooks as payments happen).
@@ -23,6 +23,7 @@ import { reconcileNordea } from "./nordea.ts";
 import { upsertTxnQuery } from "./txns.ts";
 import { type Balances, wealthStore } from "./wealth.ts";
 import { deletedWrite, parseDeletedChange, readDeletedQuery } from "./deleted.ts";
+import { householdStore, rosterFromRows } from "./household.ts";
 import { plansStore } from "./plans.ts";
 import { dataBody, dataQueries, merchantProfilesQuery } from "./data.ts";
 import { type MerchantProfile, merchantCandidates, withMerchantProfiles } from "../core/merchant-enrichment.ts";
@@ -67,6 +68,7 @@ export default Cloudflare.Worker(
     const db = yield* Cloudflare.D1.QueryDatabase(Database);
     const wealth = wealthStore(db);
     const plans = plansStore(db);
+    const rosterStore = householdStore(db);
     const env = yield* Cloudflare.Workers.WorkerEnvironment;
     const oauth = yield* Cloudflare.KV.ReadWriteNamespace(OAuthKV);
     const androidReleases = yield* Cloudflare.KV.ReadNamespace(AndroidReleases);
@@ -203,8 +205,8 @@ export default Cloudflare.Worker(
 
     // ---- refresh ----
 
-    const wealthFeeds = (sessions: Banks.EbSessions, mono: Record<string, string>) => [
-      ...Banks.ebAccounts(sessions).map(({ account }) => account),
+    const wealthFeeds = (sessions: Banks.EbSessions, mono: Record<string, string>, roster: ResolvedHousehold = household) => [
+      ...Banks.ebAccounts(sessions, roster).map(({ account }) => account),
       ...Object.keys(mono).map((who) => `monobank_${who}`),
       ...(instance.feeds.trading212 ? ["t212"] : []),
       ...(instance.feeds.bybit ? ["bybit"] : []),
@@ -215,6 +217,7 @@ export default Cloudflare.Worker(
       Effect.gen(function* () {
         if (env.FINANCE_CUTOVER_ACTIVE !== "true" || !hasBankFeeds()) return;
         const { access, eb, ebSessions: sessions, mono, t212 } = yield* secrets;
+        const roster = yield* rosterStore.read;
         const feeds = yield* feedRows;
         const since = (feed: string, days: number) => (feeds.get(feed)?.ok_at ? Banks.daysAgo(days) : API_START);
         const bybitLastSync = feeds.get("bybit")?.ok_at?.slice(0, 10);
@@ -231,7 +234,7 @@ export default Cloudflare.Worker(
             Effect.flatMap((balances) => wealth.observe(feed, at, balances)),
             Effect.catchTag("BankError", () => wealth.miss(feed, at)),
           );
-        const accounts = Banks.ebAccounts(sessions);
+        const accounts = Banks.ebAccounts(sessions, roster);
         const balanceJobs = [
           ...accounts.map((a) => observe(a.account, Banks.ebBalance(eb, a, opts.psu))),
           ...(instance.feeds.trading212 ? [observe("t212", Banks.t212Balance(t212))] : []),
@@ -266,7 +269,7 @@ export default Cloudflare.Worker(
         const fresh = results.map((r) => r.feed);
         const observed = results.flatMap((r) => r.rows.map((row) => ({ ...row, scanned_at: new Date().toISOString() })));
         yield* Effect.all(balanceJobs, { concurrency: "unbounded", discard: true });
-        yield* wealth.saveDay(wealthFeeds(sessions, mono), at, accounts, fresh, new Date().toISOString(), observed);
+        yield* wealth.saveDay(wealthFeeds(sessions, mono, roster), at, accounts, fresh, new Date().toISOString(), observed);
 
         // Webhooks need the public URL, which only a request knows.
         if (opts.origin) {
@@ -300,9 +303,10 @@ export default Cloudflare.Worker(
     // Server-Timing carries how long D1 took and the whole answer, in milliseconds; no data.
     const data = Effect.gen(function* () {
       const start = performance.now();
-      const results = yield* db.batch<Record<string, unknown>>(dataQueries.map((query) => db.prepare(query)));
+      yield* rosterStore.read;
+      const results = yield* db.batch<Record<string, unknown>>([...dataQueries.map((query) => db.prepare(query)), ...rosterStore.queries()]);
       const read = performance.now();
-      const response = json(dataBody(results.map((result) => result.results)));
+      const response = json(dataBody(results.map((result) => result.results), rosterFromRows(results.slice(-2).map((r) => r.results))));
       const end = performance.now();
       response.headers.set("Server-Timing", `d1;dur=${(read - start).toFixed(1)}, total;dur=${(end - start).toFixed(1)}`);
       return response;
@@ -310,7 +314,7 @@ export default Cloudflare.Worker(
 
     const netWorth = Effect.gen(function* () {
       const { ebSessions, mono } = yield* secrets;
-      const balances = yield* wealth.read(wealthFeeds(ebSessions, mono));
+      const balances = yield* wealth.read(wealthFeeds(ebSessions, mono, yield* rosterStore.read));
       return json(JSON.stringify(balances));
     });
 
@@ -392,7 +396,7 @@ export default Cloudflare.Worker(
         const feeds = yield* feedRows;
         const checked = [...feeds.values()].map((f) => Date.parse(f.checked_at ?? "") || 0);
         const { ebSessions: sessions } = yield* secrets;
-        const hasNewAccount = Banks.ebAccounts(sessions).some(({ account }) => !feeds.has(account));
+        const hasNewAccount = Banks.ebAccounts(sessions, yield* rosterStore.read).some(({ account }) => !feeds.has(account));
         // The header's refresh button forces a check, but not twice within a few seconds (a double tap).
         const force = new URL(req.url).searchParams.has("force");
         const fresh = force ? Date.now() - Math.max(0, ...checked) < FORCE_GAP_MS : Date.now() - Math.min(Infinity, ...checked) < STALE_MS;
@@ -450,6 +454,9 @@ export default Cloudflare.Worker(
       return results;
     };
     const financeApi = (req: Request, run: Run, ctx: ExecutionContext, android = false): Mcp.FinanceApi => ({
+      household: () => run(rosterStore.read),
+      addMember: (member, email) => run(rosterStore.add(member, email)),
+      renameMember: (member, email) => run(rosterStore.rename(member, email)),
       manualPaymentLogos: async (keys) =>
         Object.fromEntries(
           (await readManualPaymentLogos(keys, run))
@@ -483,7 +490,7 @@ export default Cloudflare.Worker(
       },
       netWorth: async () => {
         const { ebSessions, mono } = await run(secrets);
-        return run(wealth.read(wealthFeeds(ebSessions, mono)));
+        return run(wealth.read(wealthFeeds(ebSessions, mono, await run(rosterStore.read))));
       },
       refresh: async () => {
         const now = new Date();
@@ -503,6 +510,7 @@ export default Cloudflare.Worker(
         return { refreshed: true };
       },
       model: async () => {
+        const roster = await run(rosterStore.read);
         if (android) {
           const day = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Helsinki" });
           return readAndroidModel(
@@ -517,6 +525,7 @@ export default Cloudflare.Worker(
               (env.ASSETS as { fetch: (r: Request) => Promise<Response> })
                 .fetch(new Request(`${new URL(req.url).origin}/rules.json`))
                 .then((r) => r.json<Rules>()),
+            roster,
           );
         }
         const [[rows, edits, deleted], rules, profiles] = await Promise.all([
@@ -540,7 +549,7 @@ export default Cloudflare.Worker(
           run(merchantProfiles),
         ]);
         const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Helsinki" });
-        return buildModel(rows, withMerchantProfiles(rules, profiles), { today, edits, deleted });
+        return buildModel(rows, withMerchantProfiles(rules, profiles), { today, edits, deleted, roster });
       },
       plan: (month) => run(plans.read(month)) as ReturnType<Mcp.FinanceApi["plan"]>,
       savePlan: (month, changes, items, email) =>

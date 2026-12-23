@@ -3270,7 +3270,16 @@
           observer.disconnect();
         }).observe(document.body, { childList: true });
         // The bundle downloads meanwhile and runs once this page is on screen, as a phone would otherwise run it first.
-        const start = () => import(document.getElementById("app").href);
+        const start = async () => {
+          try {
+            const response = await window.firstLoads["/api/data"];
+            if (response.ok) {
+              window.firstData = response.json();
+              globalThis.__financeHousehold = (await window.firstData).household;
+            }
+          } catch {}
+          return import(document.getElementById("app").href);
+        };
         const ready = () => {
           if (document.hidden) start();
           else requestAnimationFrame(() => setTimeout(start));
