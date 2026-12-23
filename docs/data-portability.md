@@ -106,6 +106,8 @@ bun scripts/database.ts restore --account YOUR_ACCOUNT_ID \
 
 The first command is a dry run: it checks the backup and explicit target, without remote access. The second replays checked bytes locally, checks the real target is empty, imports the full SQL, then compares schema inventory and counts. If verification fails, leave the target detached. The tool never deletes data and does not modify Worker bindings or the original database.
 
+Counts are not a byte-for-byte row audit. Compare representative transaction IDs, amounts, balances, roster and plans against the source before attaching the restored D1.
+
 Before switching the Worker to this new database, review the migration metadata (do not rerun already-applied schema migrations), verify the authenticated web/MCP ledger, test write/read behavior with a disposable fixture, and confirm bank feeds and Android access. Keep the old database and source commit for rollback.
 
 ## Export transactions
