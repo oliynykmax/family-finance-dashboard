@@ -26,7 +26,7 @@ export const Topbar = (props: {
     <div class="in">
       <a class="brand" href="/">
         <BrandIcon />
-        <span>Family Finance</span>
+        <span>Finance Dashboard</span>
       </a>
       <span class="spacer" />
       <button

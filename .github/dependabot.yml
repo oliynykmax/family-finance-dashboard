@@ -1,0 +1,31 @@
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /dashboard
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Europe/Helsinki
+    groups:
+      alchemy-effect:
+        patterns:
+          - "@alchemy.run/*"
+          - alchemy
+          - effect
+          - "@effect/*"
+        update-types:
+          - minor
+          - patch
+      small-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Europe/Helsinki

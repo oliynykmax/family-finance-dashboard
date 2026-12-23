@@ -48,3 +48,34 @@ jobs:
           echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz' | sha256sum -c -
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           /tmp/gitleaks git --redact --no-banner --log-opts='--all' ..
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - run: bun install --frozen-lockfile
+        working-directory: dashboard
+      - run: bun run setup
+        working-directory: dashboard
+      - run: bun test android/test/queries.test.mjs
+      - name: Install Android and Kotlin toolchains
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          curl -fsSL --retry 2 -o /tmp/kotlin.zip https://github.com/JetBrains/kotlin/releases/download/v2.2.20/kotlin-compiler-2.2.20.zip
+          unzip -q /tmp/kotlin.zip -d /tmp/finance-kotlin
+      - name: Build a disposable signed Android client
+        working-directory: android
+        run: |
+          keydir="$(mktemp -d)"
+          trap 'rm -rf "$keydir"' EXIT
+          openssl rand -hex 24 > "$keydir/pass"
+          chmod 600 "$keydir/pass"
+          keytool -genkeypair -keystore "$keydir/debug.p12" -storepass:file "$keydir/pass" -keypass:file "$keydir/pass" -alias smoke -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Local CI'
+          FINANCE_ANDROID_HOST=finance.example.test FINANCE_ANDROID_PACKAGE=org.example.finance.test FINANCE_ANDROID_KEYSTORE="$keydir/debug.p12" FINANCE_ANDROID_PASSFILE="$keydir/pass" KOTLINC=/tmp/finance-kotlin/kotlinc/bin/kotlinc ./build.sh
+          ./asset-links.sh dist/FamilyFinance.apk

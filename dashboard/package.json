@@ -8,7 +8,7 @@
     "#queries/*": "./app/queries/*"
   },
   "scripts": {
-    "dev": "bun scripts/dev.ts",
+    "dev": "bun scripts/init.ts --quiet && bun scripts/dev.ts",
     "build": "bun scripts/build.ts",
     "check": "bun check --no-script && bun check --no-script -p worker",
     "lint": "bun lint --no-script --max-warnings=0",

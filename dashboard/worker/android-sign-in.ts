@@ -11,11 +11,11 @@ export function androidSignInReturn(req: Request): Response {
     callback.has("state") && callback.get("iss") === `https://${instance.hostname}` && (callback.has("code") || callback.has("error"));
   const handoff = `intent://${instance.hostname}/android/sign-in?${callback.toString().replaceAll("&", "&amp;")}#Intent;scheme=https;package=${instance.androidPackage};end`;
   return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Return to Family Finance</title>
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Return to Finance Dashboard</title>
 <style>body{font:1rem system-ui;max-width:32rem;margin:12vh auto;padding:0 1rem;color-scheme:light dark}a{display:inline-block;padding:.8rem}</style>
-<h1>Return to Family Finance</h1>${
+<h1>Return to Finance Dashboard</h1>${
       valid
-        ? `<p>If the app didn’t open automatically, use the button below.</p><a href="${handoff}">Open Family Finance</a>`
+        ? `<p>If the app didn’t open automatically, use the button below.</p><a href="${handoff}">Open Finance Dashboard</a>`
         : "<p>This sign-in link is incomplete. Start again from the app.</p>"
     }</html>`,
     {

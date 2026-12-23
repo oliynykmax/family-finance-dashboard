@@ -280,7 +280,7 @@ export function App(props: AppProps) {
         masked: masked(),
         theme: savedTheme(),
         loading: loading ? loadingName(router.route()) : null,
-        title: title ? `${title} · Family finance` : "Family finance",
+        title: title ? `${title} · Finance Dashboard` : "Finance Dashboard",
       };
     },
     (head) => {

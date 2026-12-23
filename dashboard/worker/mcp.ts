@@ -23,7 +23,7 @@ function server(api: FinanceApi, grant: Props, scopes: readonly string[], saveMe
   mcp.registerTool(
     "code",
     {
-      title: "Family finance",
+      title: "Finance Dashboard",
       description: DESCRIPTION,
       inputSchema: z.object({ code: z.string().describe("An async arrow function, e.g. async () => { ... }") }),
     },
@@ -41,12 +41,12 @@ function consentPage(d: Awaited<ReturnType<OAuthHelpers["describeConsent"]>>, ha
   const scope = (s: string, label: string) =>
     `<label><input type="checkbox" name="scope" value="${s}" ${s === READ ? "checked disabled" : d.scope.includes(s) ? "checked" : ""}> ${label}</label>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>Allow ${name} · Family finance</title>
+<meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>Allow ${name} · Finance Dashboard</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:30rem;margin:12vh auto;padding:0 16px}h1{font-size:22px;margin:0 0 8px}
 p{color:GrayText;margin:0 0 16px}label{display:block;margin:6px 0}.row{display:flex;gap:8px;margin-top:20px}
 button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid CanvasText;font:inherit;font-weight:600;cursor:pointer;background:Canvas;color:CanvasText}
 button[value=approve]{background:CanvasText;color:Canvas}</style></head><body>
-<h1>Allow ${name} to read the family finances?</h1>
+<h1>Allow ${name} to access the finance dashboard?</h1>
 <p>${d.clientDomain ? `Published by <strong>${escape(d.clientDomain)}</strong>.` : "This app registered itself, so its name is not verified."}
 Access goes to <strong>${escape(d.redirectHost)}</strong> and acts as ${escape(email)}.</p>
 ${d.redirectIsLoopback ? "<p><strong>This sends access to an app on your computer.</strong> Continue only if you just connected one.</p>" : ""}
@@ -101,7 +101,7 @@ export function handle(
     accessTokenTTL: 3600,
     refreshTokenTTL: 90 * 86400,
     refreshTokenIdleTTL: 30 * 86400,
-    resourceMetadata: { resource: `${new URL(req.url).origin}/mcp`, resource_name: "Family finance" },
+    resourceMetadata: { resource: `${new URL(req.url).origin}/mcp`, resource_name: "Finance Dashboard" },
   });
   // The provider writes props and auth onto the context it is given, so it gets its own object.
   const own = {

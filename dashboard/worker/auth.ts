@@ -108,7 +108,7 @@ export const signInPage = (status = 200, message = "Your family’s spending, in
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <meta name="color-scheme" content="light dark">
-  <title>Sign in · Family finance</title>
+  <title>Sign in · Finance Dashboard</title>
   <link rel="icon" href="/icons/icon-192.png">
 
   <script>try {
@@ -136,10 +136,10 @@ export const signInPage = (status = 200, message = "Your family’s spending, in
 <body>
   <header><div class="brand">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0-1 1v4h3a1 1 0 0 0 1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/></svg>
-    Family Finance
+    Finance Dashboard
   </div></header>
   <main>
-    <h1>Family finance</h1>
+    <h1>Finance Dashboard</h1>
     <p>${message}</p>
     <form action="/auth/access">${next === "/" ? "" : `<input type="hidden" name="next" value="${next.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}">`}<button type="submit">Continue with Cloudflare Access</button></form>
   </main>

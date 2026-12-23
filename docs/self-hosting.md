@@ -11,6 +11,8 @@ bun install --frozen-lockfile
 bun run setup
 ```
 
+The local demo initializes automatically; production setup creates configuration files for you to customize.
+
 Create a D1 database (`cf d1 create --name family-finance`) and two KV namespaces (OAuth grants and optional Android release assets). In `instance.local.json`, enter their IDs, your account ID, worker name, hostname, allowed emails and start date. Example values cannot deploy.
 
 Configure the household in `dashboard/members.local.toml` (created by setup):
@@ -87,7 +89,7 @@ Enable Banking currently maps EUR OP, Nordea and Revolut accounts. Configure ses
 
 For Monobank, `monobankSecrets` maps any configured member ID to a Secrets Store entry name (not the token), e.g. `{ "alex": "FINANCE_MONOBANK_ALEX" }`. The existing two legacy Monobank switches still work. Trading 212 and Bybit each have one connection per instance, attributed to the first member.
 
-Optional signed adapters require an operator-owned public key and expiry (`dotAdapter`, off by default). Existing installations can use `secretNames` and `secretsStoreName` to map secret bindings and add `instance-assets.local/.well-known/assetlinks.json` for Android.
+Optional signed adapters require an operator-owned public key and expiry (`dotAdapter`, off by default). Existing installations can use `secretNames` and `secretsStoreName` to map secret bindings. [Build the Android client](../android/README.md) and generate its App Links association for your own hostname and signing certificate.
 
 ## Update safely
 
