@@ -67,6 +67,38 @@ Alchemy attaches the Worker to your custom domain (`ingressMode: custom-domain`)
 
 Confirm anonymous `/api/data` returns 401 and allowed users can sign in.
 
+## Connect an agent (MCP)
+
+Your deployed Worker includes a Streamable HTTP MCP server at `https://YOUR_HOST/mcp`. No separate server, API key or signed adapter is required.
+
+For example, with [Codex](https://developers.openai.com/learn/docs-mcp):
+
+```sh
+codex mcp add finance --url https://YOUR_HOST/mcp
+codex mcp list
+```
+
+Complete the browser sign-in with an email allowed by your instance, check the client and redirect host, and approve the permissions you need. Other OAuth-capable MCP clients can use the same URL.
+
+| Permission | Access |
+|---|---|
+| `finance:read` (required) | Household payments, including deleted payments, plans and balances |
+| `finance:members` | Add or rename ledger members |
+| `finance:logos:write` | Upload or replace merchant logos |
+| `finance:write` | Edit plans and budgets, delete/restore payments, change merchant names and categories, refresh feeds |
+
+Start with read-only consent. Only authorize a trusted client; read access exposes the entire household ledger, not just one member.
+
+The `code` tool accepts an async JavaScript function that runs in a sandbox without network access. Test on a disposable instance first. This example returns category names without changing any data:
+
+```json
+{
+  "code": "async () => await finance.categories()"
+}
+```
+
+The tool description includes the available `finance.*` functions and their arguments.
+
 ## Import transactions
 
 Use [the example format](../examples/import.example.json). Supply stable unique transaction IDs, negative amounts for spending, and `amount_orig` and `currency` for foreign-currency transactions. The importer emits idempotent SQL upserts; it does not delete rows or initiate bank operations.
