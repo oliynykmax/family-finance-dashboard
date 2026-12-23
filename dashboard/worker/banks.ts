@@ -143,7 +143,7 @@ const ebHeaders = (creds: { key: string; appId: string }, acct: ReturnType<typeo
     if (acct.validUntil < new Date().toISOString())
       return yield* new BankError({
         feed: acct.account,
-        message: `bank consent ended ${acct.validUntil.slice(0, 10)}; run pipeline.bank auth`,
+        message: `bank consent ended ${acct.validUntil.slice(0, 10)}; run bun run bank connect`,
       });
     const token = yield* ebToken(creds.key, creds.appId);
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };

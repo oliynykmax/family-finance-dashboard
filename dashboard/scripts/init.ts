@@ -10,4 +10,6 @@ if (!(await Bun.file(identities).exists())) await copyFile(join(root, "dashboard
 const household = join(root, "dashboard/members.local.toml");
 if (!(await Bun.file(household).exists())) await copyFile(join(root, "dashboard/members.example.toml"), household);
 await mkdir(join(root, "rules.local"), { recursive: true });
-if (!process.argv.includes("--quiet")) console.log("Instance configuration: dashboard/instance.local.json. Complete it before deployment.");
+if (process.argv.includes("--guide")) await (await import("./setup-guide.ts")).guidedSetup(config, household);
+else if (!process.argv.includes("--quiet"))
+  console.log("Instance configuration: dashboard/instance.local.json. Complete it before deployment.");
