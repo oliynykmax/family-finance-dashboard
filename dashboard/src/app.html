@@ -1959,17 +1959,10 @@
         color: #fff;
         background: var(--c);
       }
-      .cicon svg.material-payment-icon {
-        display: none;
-      }
-      :root[data-payment-icons="material"] .cicon.has-material-icon {
+      .cicon {
         border-radius: 9px;
       }
-      :root[data-payment-icons="material"] .cicon.has-material-icon .classic-payment-icon {
-        display: none;
-      }
-      :root[data-payment-icons="material"] .cicon.has-material-icon .material-payment-icon {
-        display: block;
+      .cicon svg.i.material-payment-icon {
         width: 65%;
         height: 65%;
       }
@@ -3220,7 +3213,6 @@
       try {
         const th = localStorage.getItem("ff-theme");
         if (th) document.documentElement.dataset.theme = th;
-        if (localStorage.getItem("ff-payment-icons") === "material") document.documentElement.dataset.paymentIcons = "material";
       } catch {}
     </script>
   </head>

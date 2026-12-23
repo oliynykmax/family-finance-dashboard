@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID } from "../app/domain/Identity.ts";
 import { forecastFor } from "../app/domain/Forecast.ts";
 import type { Deletion, Model } from "../app/domain/contracts.ts";
 import { helsinkiToday } from "../app/domain/format.ts";
@@ -35,13 +36,13 @@ export interface FinanceApi {
 export type SavedPlan = { readonly plans: ReadonlyArray<Plan>; readonly items: ReadonlyArray<PlanItem> };
 
 const TYPES = `
-type Who = "member1" | "member2" | "joint";
+type Who = "${PRIMARY_ID}" | "${SECONDARY_ID}" | "joint";
 type Flow = "expense" | "income" | "transfer" | "offset";
 interface Transaction {
   id: string;              // "row:" + id is a category-change target for this one payment
   date: string;            // YYYY-MM-DD; the month it counts in (see paid)
   paid: string;            // the real payment date when a rule moved it to another month, else ""
-  account: string;         // op, revolut_member1, revolut_member2, revolut_joint, nordea_member2, monobank_member1, monobank_member2, t212, bybit, cash
+  account: string;         // op, revolut_${PRIMARY_ID}, revolut_${SECONDARY_ID}, revolut_joint, nordea_${SECONDARY_ID}, monobank_${PRIMARY_ID}, monobank_${SECONDARY_ID}, t212, bybit, cash
   owner: Who;
   amount: number;          // EUR, negative = money out
   amount_orig: number;     // in the original currency
@@ -51,7 +52,7 @@ interface Transaction {
   brand: string;           // display name
   flow: Flow;              // expense and income count in totals; transfer is between family accounts; offset cancels out
   category: string;
-  peer: string;            // for transfers: max, member2, joint, self, cash
+  peer: string;            // for transfers: ${PRIMARY_ID}, ${SECONDARY_ID}, joint, self, cash
   confidence: string;      // high, medium, low, suggested, unknown
   note: string;
   domain: string;          // logo domain
@@ -124,7 +125,7 @@ declare const finance: {
    */
   savePlan(save: { month: string; changes?: Array<{ category: string; cents: number | null }>; items?: PlanItemChange[] }): Promise<MonthPlan>;
   /** Dashboard current-month spending forecast; who defaults to all (joint payments are included only in all). */
-  forecast(who?: "all" | "member1" | "member2"): Promise<{ month: string; days: number; todayDay: number; soFar: number; recordedDay: number; estimable: boolean; cone: Array<{ day: number; lo: number; mid: number; hi: number }>; scheduled: Array<{ day: number | null; brand: string; amount: number }>; previousMonth: string; previousActual: number[]; actual: number[]; pace: number; paths: number }>;
+  forecast(who?: "all" | "${PRIMARY_ID}" | "${SECONDARY_ID}"): Promise<{ month: string; days: number; todayDay: number; soFar: number; recordedDay: number; estimable: boolean; cone: Array<{ day: number; lo: number; mid: number; hi: number }>; scheduled: Array<{ day: number | null; brand: string; amount: number }>; previousMonth: string; previousActual: number[]; actual: number[]; pace: number; paths: number }>;
   /** Map locations indexed by transaction loc. */
   places(): Promise<Record<string, { lat: number; lon: number; approx: boolean }>>;
   /** Dashboard data quality warnings, undated known gaps (including unconfirmed physical cash), model date, and oldest feed check. */
@@ -290,7 +291,8 @@ export function financeFunctions(
     },
     forecast: async (who: unknown) => {
       dashboard();
-      if (who !== undefined && who !== "all" && who !== "member1" && who !== "member2") throw new Error("who must be all, max, or member2");
+      if (who !== undefined && who !== "all" && who !== PRIMARY_ID && who !== SECONDARY_ID)
+        throw new Error(`who must be all, ${PRIMARY_ID}, or ${SECONDARY_ID}`);
       const [model, feeds] = await Promise.all([load(), api.feeds()]);
       return forecastFor({ model, feeds, logos: {}, checkedAt: null }, who ?? "all");
     },

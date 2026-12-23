@@ -1,6 +1,7 @@
+import { PRIMARY_ID, SECONDARY_ID } from "./Identity.ts";
 import { Schema } from "effect";
 
-export const Owner = Schema.Literals(["member1", "member2", "joint"]);
+export const Owner = Schema.Literals([PRIMARY_ID, SECONDARY_ID, "joint"]);
 export type Owner = typeof Owner.Type;
 
 const RawRow = Schema.Struct({
@@ -75,6 +76,10 @@ const match = record(Schema.Unknown);
 export const Rules = Schema.Struct({
   merchants: record(merchant),
   transferAliases: Schema.optionalKey(record(Schema.String)),
+  transferPatterns: Schema.optionalKey(Schema.Array(Schema.Struct({ pattern: Schema.String, peer: Schema.String }))),
+  incomeEvents: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ date: Schema.String, accounts: Schema.Array(Schema.String), category: Schema.String })),
+  ),
   accounts: Schema.optionalKey(
     record(Schema.Struct({ label: Schema.String, bank: Schema.String, kind: Schema.String, domain: Schema.String })),
   ),

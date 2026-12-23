@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID, ownerStyleKey } from "../../domain/Identity.ts";
 import { memberLabels } from "#domain/MemberLabels.ts";
 // The d3 charts of Yearly stats and the month and category pages, drawn into their host element as app.html drew them.
 // Each takes the page's selection and `go`, which opens another page.
@@ -33,7 +34,7 @@ export interface ChartInput extends Selection {
 export type Go = (href: string) => void;
 
 const gcol = (g: Group) => css("--g" + g.slot);
-const mcol = (m: string) => css("--" + m);
+const mcol = (m: string) => css("--" + ownerStyleKey(m));
 const click = (target: Element, open: () => void) => target.addEventListener("click", open);
 
 // Rows are worked out again for every render and every chart draw, so each is kept until the data loads again.
@@ -227,8 +228,8 @@ export function flowChart(box: HTMLElement, input: ChartInput) {
 
 /* ---------- Member A and Member B ---------- */
 interface Edge {
-  readonly from: "member1" | "member2";
-  readonly to: "member1" | "member2";
+  readonly from: typeof PRIMARY_ID | typeof SECONDARY_ID;
+  readonly to: typeof PRIMARY_ID | typeof SECONDARY_ID;
   v: number;
   n: number;
   joint?: number;
@@ -240,7 +241,7 @@ interface Edge {
 export const pairFlows = (input: Selection) => memo(`pair|${input.period}`, input.data, () => pairFlowsOf(input));
 function pairFlowsOf(input: Selection) {
   const edges = new Map<string, Edge>();
-  const intoJoint = { member1: 0, member2: 0 };
+  const intoJoint = { [PRIMARY_ID]: 0, [SECONDARY_ID]: 0 };
   const xs = input.data.model.txns.filter((t) => input.period === "all" || t.date.startsWith(input.period));
   for (const t of xs) {
     if (t.flow !== "transfer" || t.amount >= 0 || !t.peer || t.peer === "self" || t.account === "cash") continue; // wedding cash is not between the two of you
@@ -250,21 +251,21 @@ function pairFlowsOf(input: Selection) {
       intoJoint[from] -= t.amount;
       continue;
     }
-    if (from === "joint" && (to === "member1" || to === "member2")) {
+    if (from === "joint" && (to === PRIMARY_ID || to === SECONDARY_ID)) {
       intoJoint[to] += t.amount;
       continue;
     }
-    if (!((from === "member1" && to === "member2") || (from === "member2" && to === "member1"))) continue;
+    if (!((from === PRIMARY_ID && to === SECONDARY_ID) || (from === SECONDARY_ID && to === PRIMARY_ID))) continue;
     const key = from + ">" + to,
       e = edges.get(key) ?? { from, to, v: 0, n: 0 };
     e.v -= t.amount;
     e.n += 1;
     edges.set(key, e);
   }
-  const via = (intoJoint.member1 - intoJoint.member2) / 2;
+  const via = (intoJoint[PRIMARY_ID] - intoJoint[SECONDARY_ID]) / 2;
   if (Math.abs(via) > 0.5) {
-    const from = via > 0 ? "member1" : "member2",
-      to = via > 0 ? "member2" : "member1",
+    const from = via > 0 ? PRIMARY_ID : SECONDARY_ID,
+      to = via > 0 ? SECONDARY_ID : PRIMARY_ID,
       key = from + ">" + to;
     const e = edges.get(key) ?? { from, to, v: 0, n: 0 };
     e.joint = Math.abs(via);
@@ -281,8 +282,8 @@ export function pairChart(box: HTMLElement, input: ChartInput) {
   const g = (a: string, b: string) => edges.get(a + ">" + b);
   const W = Math.max(320, box.clientWidth),
     H = 240;
-  const P = { member1: [W * 0.13, 110], member2: [W * 0.87, 110] } as const;
-  const NAMES = { member1: memberLabels.member1, member2: memberLabels.member2 };
+  const P = { [PRIMARY_ID]: [W * 0.13, 110], [SECONDARY_ID]: [W * 0.87, 110] } as const;
+  const NAMES = { [PRIMARY_ID]: memberLabels.member1, [SECONDARY_ID]: memberLabels.member2 };
   const svg = svgEl("svg", {
     viewBox: `0 0 ${W} ${H}`,
     role: "img",
@@ -353,7 +354,10 @@ export function pairChart(box: HTMLElement, input: ChartInput) {
   for (const [key, [x, y]] of Object.entries(P)) {
     svgEl("circle", { cx: x, cy: y, r: 26, fill: mcol(key), stroke: css("--bg"), "stroke-width": 3 }, svg);
     const name = NAMES[key as keyof typeof NAMES];
-    svgText(svg, x, y + 5, name[0], { "text-anchor": "middle", style: `fill:var(--${key}-ink);font-weight:700;font-size:15px` });
+    svgText(svg, x, y + 5, name[0], {
+      "text-anchor": "middle",
+      style: `fill:var(--${ownerStyleKey(key)}-ink);font-weight:700;font-size:15px`,
+    });
     svgText(svg, x, y + 44, name, { "text-anchor": "middle", class: "ink", style: "font-weight:600" });
   }
   box.replaceChildren(svg);
@@ -366,7 +370,7 @@ export function butterfly(box: HTMLElement, input: ChartInput) {
   const rows = d3
     .rollups(
       ex,
-      (v) => ({ member1: owned(v, "member1"), member2: owned(v, "member2"), joint: owned(v, "joint") }),
+      (v) => ({ member1: owned(v, PRIMARY_ID), member2: owned(v, SECONDARY_ID), joint: owned(v, "joint") }),
       (t) => t.category,
     )
     .map(([c, v]) => ({ c, ...v, t: v.member1 + v.member2 + v.joint }))
@@ -402,7 +406,7 @@ export function butterfly(box: HTMLElement, input: ChartInput) {
     svgText(svg, mid, y + 17, d.c.length > cut ? d.c.slice(0, cut - 2) + "…" : d.c, { "text-anchor": "middle", class: "ink" });
     const wM = x(d.member1);
     if (wM > 0.5)
-      svgEl("path", { d: `M${lEdge},${by}H${lEdge - wM + 4}q-4,0 -4,4v${bh - 8}q0,4 4,4H${lEdge}Z`, fill: mcol("member1") }, svg);
+      svgEl("path", { d: `M${lEdge},${by}H${lEdge - wM + 4}q-4,0 -4,4v${bh - 8}q0,4 4,4H${lEdge}Z`, fill: mcol(PRIMARY_ID) }, svg);
     if (d.member1 > 0.5) svgAmount(svg, lEdge - wM - 6, y + 17, eur(d.member1), emojis(d.member1), { "text-anchor": "end", class: "mono" });
     const wO = x(d.member2),
       wJ = x(d.joint);
@@ -411,7 +415,7 @@ export function butterfly(box: HTMLElement, input: ChartInput) {
         "path",
         {
           d: wJ > 0.5 ? `M${rEdge},${by}h${wO}v${bh}h-${wO}Z` : `M${rEdge},${by}H${rEdge + wO - 4}q4,0 4,4v${bh - 8}q0,4 -4,4H${rEdge}Z`,
-          fill: mcol("member2"),
+          fill: mcol(SECONDARY_ID),
         },
         svg,
       );
@@ -428,8 +432,8 @@ export function butterfly(box: HTMLElement, input: ChartInput) {
       svgAmount(svg, rEdge + wO + wJ + 6, y + 17, eur(d.member2 + d.joint), emojis(d.member2 + d.joint), { class: "mono" });
     const hit = svgEl("rect", { x: 0, y, width: W, height: rowH, fill: "transparent", class: "hit" }, svg);
     hover(hit, d.c, () => [
-      { label: memberLabels.member1, value: tipAmounts().eur(d.member1, 2), color: mcol("member1") },
-      { label: memberLabels.member2, value: tipAmounts().eur(d.member2, 2), color: mcol("member2") },
+      { label: memberLabels.member1, value: tipAmounts().eur(d.member1, 2), color: mcol(PRIMARY_ID) },
+      { label: memberLabels.member2, value: tipAmounts().eur(d.member2, 2), color: mcol(SECONDARY_ID) },
       ...(d.joint > 0.5 ? [{ label: "Joint", value: tipAmounts().eur(d.joint, 2), color: mcol("joint") }] : []),
     ]);
   });

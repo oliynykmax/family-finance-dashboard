@@ -21,6 +21,11 @@ await Promise.all(
   }),
 );
 
+const association = join(root, "instance-assets.local/.well-known/assetlinks.json");
+if (await Bun.file(association).exists()) {
+  await mkdir(join(out, ".well-known"), { recursive: true });
+  await copyFile(association, join(out, ".well-known/assetlinks.json"));
+}
 const { html, assets } = await page({ production: true });
 await closeShells();
 await mkdir(join(out, "assets"));

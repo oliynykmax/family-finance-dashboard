@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dashboard/dist/
 dashboard/.alchemy/
 dashboard/instance.local.json
@@ -17,3 +17,7 @@ build/
 .DS_Store
 
 dashboard/member-labels.local.json
+
+dashboard/member-ids.local.ts
+
+instance-assets.local/

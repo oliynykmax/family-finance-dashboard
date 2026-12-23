@@ -1,3 +1,4 @@
+import { PRIMARY_ID } from "../app/domain/Identity.ts";
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -17,7 +18,7 @@ const rules: Rules = {
 const txn = {
   id: "fixture",
   date: day,
-  owner: "member1",
+  owner: PRIMARY_ID,
   account: "op",
   counterparty: "Fixture Shop",
   kind: "CARD PAYMENT",

@@ -14,5 +14,24 @@
     "trading212": false,
     "bybit": false
   },
-  "androidPackage": "org.familyfinance.app"
+  "androidPackage": "org.familyfinance.app",
+  "ingressMode": "custom-domain",
+  "hostAliases": [],
+  "secretsStoreName": "default_secrets_store",
+  "dotAdapter": null,
+  "secretNames": {
+    "accessClientId": "FINANCE_ACCESS_CLIENT_ID",
+    "accessClientSecret": "FINANCE_ACCESS_CLIENT_SECRET",
+    "sessionSecret": "FINANCE_SESSION_SECRET",
+    "issuer": "FINANCE_ACCESS_ISSUER",
+    "ebKey": "FINANCE_ENABLE_BANKING_KEY",
+    "ebAppId": "FINANCE_ENABLE_BANKING_APP_ID",
+    "ebSessions": "FINANCE_ENABLE_BANKING_SESSIONS",
+    "monoMember1": "FINANCE_MONOBANK_TOKEN_MEMBER1",
+    "monoMember2": "FINANCE_MONOBANK_TOKEN_MEMBER2",
+    "t212Id": "FINANCE_T212_KEY_ID",
+    "t212Secret": "FINANCE_T212_SECRET",
+    "bybitId": "FINANCE_BYBIT_API_KEY",
+    "bybitSecret": "FINANCE_BYBIT_API_SECRET"
+  }
 }

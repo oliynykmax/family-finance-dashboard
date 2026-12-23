@@ -1,3 +1,4 @@
+import { PRIMARY_ID } from "../app/domain/Identity.ts";
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
@@ -18,7 +19,7 @@ const row = (id: string, merchant: string, amount: number, date = "2026-12-02"):
   id,
   date,
   account: "t212",
-  owner: "member1",
+  owner: PRIMARY_ID,
   amount,
   amount_orig: amount,
   currency: "EUR",
@@ -66,8 +67,8 @@ test("a deleted payment stays deleted through bank refreshes and counts in no to
   refresh(db, row("t212:a", "yalla", -18.9), "2026-12-02T10:00:00Z");
   refresh(db, yalla, "2026-12-02T10:00:00Z");
   refresh(db, row("t212:b", "k-market", -32.45), "2026-12-02T10:00:00Z");
-  db.query("INSERT INTO edits (target, category, email, at) VALUES (?, ?, ?, ?)").run("row:t212:dup", "Gifts & donations", "member1", "1");
-  db.query("INSERT INTO edits (target, category, email, at) VALUES (?, ?, ?, ?)").run("name:t212:dup", "Yalla Kallio", "member1", "1");
+  db.query("INSERT INTO edits (target, category, email, at) VALUES (?, ?, ?, ?)").run("row:t212:dup", "Gifts & donations", PRIMARY_ID, "1");
+  db.query("INSERT INTO edits (target, category, email, at) VALUES (?, ?, ?, ?)").run("name:t212:dup", "Yalla Kallio", PRIMARY_ID, "1");
 
   db.query(deleteQuery).run("t212:dup", "member2@example.test", "2026-12-02T11:00:00Z");
   // The feed writes the row again, changed, and a pending row is dropped and written back: neither resurrects it.
@@ -98,7 +99,7 @@ test("a deleted charge leaves the subscriptions and the MCP totals", async () =>
   const build = (deleted: ReadonlyArray<typeof Deletion.Type>) =>
     buildModel([...charges, row("t212:k", "k-market", -10, "2026-11-06")], rules, { today: "2026-12-03", deleted });
   const all = build([]);
-  const gone = build([{ id: "t212:n2", email: "member1", at: "1" }]);
+  const gone = build([{ id: "t212:n2", email: PRIMARY_ID, at: "1" }]);
   expect(all.subscriptions[0]).toMatchObject({ brand: "netflix", charges: 3 });
   expect(gone.subscriptions[0]).toMatchObject({ charges: 2, last: "2026-10-05" });
 

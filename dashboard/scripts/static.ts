@@ -3,7 +3,18 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = fileURLToPath(new URL("../../", import.meta.url));
-const ruleNames = ["merchants", "brands", "offsets", "rebook", "overrides", "places", "transferAliases", "accounts"];
+const ruleNames = [
+  "merchants",
+  "brands",
+  "offsets",
+  "rebook",
+  "overrides",
+  "places",
+  "transferAliases",
+  "accounts",
+  "transferPatterns",
+  "incomeEvents",
+];
 
 export async function staticData() {
   const rules: Record<string, unknown> = Object.fromEntries(
@@ -23,7 +34,7 @@ export async function staticData() {
     ),
   );
   const files = new Map<string, string>();
-  for (const folder of ["build/logos", "rules.local/logos"]) {
+  for (const folder of ["rules/logos", "build/logos", "rules.local/logos"]) {
     const path = join(root, folder);
     const entries = await readdir(path, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return [];

@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../domain/Identity.ts";
 import { createMemo, For, Show } from "solid-js";
 import type { Owner } from "#domain/contracts.ts";
 import { amount, amountOf, type Amount, dateFormat } from "#domain/format.ts";
@@ -13,15 +14,15 @@ import { PageFrame, type PageProps, whileShown } from "./frame.tsx";
 
 // Whose each bank feed is, in the order they're listed. The bank name and logo come from the statement accounts.
 const FEEDS: Readonly<Record<string, Owner>> = {
-  op: "member1",
-  nordea_member1: "member1",
-  revolut_member1: "member1",
-  monobank_member1: "member1",
-  t212: "member1",
-  bybit: "member1",
-  nordea_member2: "member2",
-  revolut_member2: "member2",
-  monobank_member2: "member2",
+  op: PRIMARY_ID,
+  [accountFor("nordea", PRIMARY_ID)]: PRIMARY_ID,
+  [accountFor("revolut", PRIMARY_ID)]: PRIMARY_ID,
+  [accountFor("monobank", PRIMARY_ID)]: PRIMARY_ID,
+  t212: PRIMARY_ID,
+  bybit: PRIMARY_ID,
+  [accountFor("nordea", SECONDARY_ID)]: SECONDARY_ID,
+  [accountFor("revolut", SECONDARY_ID)]: SECONDARY_ID,
+  [accountFor("monobank", SECONDARY_ID)]: SECONDARY_ID,
   revolut_joint: "joint",
 };
 const ORDER = Object.keys(FEEDS);
@@ -99,7 +100,7 @@ function groupsOf(accounts: ReadonlyArray<Balance>): ReadonlyArray<Group> {
       a.currency.localeCompare(b.currency) ||
       (a.part ?? "").localeCompare(b.part ?? ""),
   );
-  const owners: ReadonlyArray<Owner | null> = ["member1", "member2", "joint", null];
+  const owners: ReadonlyArray<Owner | null> = [PRIMARY_ID, SECONDARY_ID, "joint", null];
   return owners
     .map((owner) => ({ owner, rows: sorted.filter((row) => (FEEDS[row.feed] ?? null) === owner) }))
     .filter((group) => group.rows.length > 0);

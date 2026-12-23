@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID } from "../app/domain/Identity.ts";
 // finance.plan and finance.savePlan, run through the MCP code tool's QuickJS sandbox against the real plan SQL in SQLite.
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -15,7 +16,7 @@ const remainingDays = (today: string) => {
   return date.getUTCDate() - Number(today.slice(8)) + 1;
 };
 const past = shiftMonth(month, -1);
-const txn = (date: string, category: string, amount: number, owner = "member1", flow = "expense") => ({
+const txn = (date: string, category: string, amount: number, owner: string = PRIMARY_ID, flow = "expense") => ({
   date,
   category,
   amount,
@@ -26,10 +27,10 @@ const model = {
   spending: ["Groceries", "Gifts & donations", "Transport"],
   txns: [
     txn(`${month}-01`, "Groceries", -50.25),
-    txn(`${month}-01`, "Groceries", 5, "member2"),
+    txn(`${month}-01`, "Groceries", 5, SECONDARY_ID),
     txn(`${month}-01`, "Gifts & donations", -20, "joint"),
     txn(`${month}-01`, "Restaurants", -12.5),
-    txn(`${month}-01`, "Salary", 3000, "member1", "income"),
+    txn(`${month}-01`, "Salary", 3000, PRIMARY_ID, "income"),
     txn(`${past}-15`, "Groceries", -99),
   ],
 } as unknown as Model;

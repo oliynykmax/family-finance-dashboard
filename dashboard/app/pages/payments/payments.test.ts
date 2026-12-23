@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID } from "../../domain/Identity.ts";
 import { expect, test } from "bun:test";
 import { merchantCategoryDefaults } from "../../../core/merchant.ts";
 import { paymentOrder, transferEndpoints } from "./payments.ts";
@@ -20,7 +21,7 @@ test("uses short, directional account names without discarding the full labels",
       source: { bank: "Revolut", label: "Revolut (Member B)" },
       target: { bank: "Monobank", label: "Monobank (Member B, UAH)" },
     },
-    { out: { account: "source", owner: "member2" }, in: { account: "target", owner: "member2" } },
+    { out: { account: "source", owner: SECONDARY_ID }, in: { account: "target", owner: SECONDARY_ID } },
   );
 
   expect(endpoints).toEqual({
@@ -36,13 +37,13 @@ test("distinguishes accounts at the same bank and falls back for missing metadat
   };
 
   expect(
-    transferEndpoints(accounts, { out: { account: "source", owner: "member1" }, in: { account: "savings", owner: "member1" } }),
+    transferEndpoints(accounts, { out: { account: "source", owner: PRIMARY_ID }, in: { account: "savings", owner: PRIMARY_ID } }),
   ).toEqual({
     from: { full: "OP current account", short: "OP current account" },
     to: { full: "OP savings", short: "OP savings" },
   });
   expect(
-    transferEndpoints(accounts, { out: { account: "source", owner: "member1" }, in: { account: "unmapped", owner: "member1" } }).to,
+    transferEndpoints(accounts, { out: { account: "source", owner: PRIMARY_ID }, in: { account: "unmapped", owner: PRIMARY_ID } }).to,
   ).toEqual({
     full: "unmapped",
     short: "unmapped",
@@ -55,7 +56,7 @@ test("keeps both owners visible on a transfer between people", () => {
       source: { bank: "Revolut", label: "Revolut (Member A)" },
       target: { bank: "Revolut", label: "Revolut (Member B)" },
     },
-    { out: { account: "source", owner: "member1" }, in: { account: "target", owner: "member2" } },
+    { out: { account: "source", owner: PRIMARY_ID }, in: { account: "target", owner: SECONDARY_ID } },
   );
 
   expect(endpoints.from.short).toBe("Member A · Revolut");

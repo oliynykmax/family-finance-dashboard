@@ -8,7 +8,6 @@ import { type Member } from "#domain/Member.ts";
 import type { NetWorth } from "#domain/NetWorth.ts";
 import { type MonthPlan, shiftMonth } from "#domain/Planning.ts";
 import type { Theme } from "#domain/Theme.ts";
-import { countThemeTap, paymentIconPack, PAYMENT_ICON_PACK_KEY } from "./PaymentIconPreference.ts";
 import type { Heading, RefreshButton } from "#components/Shell.tsx";
 import { Topbar } from "#components/Shell.tsx";
 import { hideTip } from "#components/charts/draw.ts";
@@ -200,7 +199,6 @@ type Kept = "current" | "networth" | "planning" | "payments" | "year" | "month" 
 export function App(props: AppProps) {
   const { router, today, data } = props;
   const [member, setMember] = createSignal<Member>(props.member);
-  let recentThemeTaps: readonly number[] = [];
   const [savedTheme, setSavedTheme] = createSignal<Theme | null>(props.theme);
   const [systemDark, setSystemDark] = createSignal(props.systemDark);
   const [masked, setMasked] = createSignal(props.masked);
@@ -386,15 +384,7 @@ export function App(props: AppProps) {
           const next = theme() === "dark" ? "light" : "dark";
           setSavedTheme(next);
           save("ff-theme", next);
-          const taps = countThemeTap(recentThemeTaps, performance.now());
-          recentThemeTaps = taps.recent;
-          if (taps.switchPack) {
-            const html = document.documentElement;
-            const selected = paymentIconPack(html.getAttribute("data-payment-icons"));
-            const nextPack = selected === "material" ? "classic" : "material";
-            html.setAttribute("data-payment-icons", nextPack);
-            save(PAYMENT_ICON_PACK_KEY, nextPack);
-          }
+
         }}
         clickedPrivacy={() => {
           const next = !masked();

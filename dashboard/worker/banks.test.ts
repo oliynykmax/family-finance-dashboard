@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
 import type { RawRow } from "../app/domain/contracts.ts";
 import { statementCovered } from "../core/model.ts";
 import { expect, mock, spyOn, test } from "bun:test";
@@ -8,7 +9,7 @@ import { refreshFeed } from "./feed-refresh.ts";
 
 test("Revolut EUR and USD accounts with the same IBAN belong to the same person", () => {
   const sessions = {
-    "Revolut/member1": {
+    [`Revolut/${PRIMARY_ID}`]: {
       id: "s1",
       valid_until: "2099-01-01",
       accounts: [
@@ -17,7 +18,7 @@ test("Revolut EUR and USD accounts with the same IBAN belong to the same person"
         { uid: "joint-member1", iban: "JOINT", currency: "EUR" },
       ],
     },
-    "Revolut/member2": {
+    [`Revolut/${SECONDARY_ID}`]: {
       id: "s2",
       valid_until: "2099-01-01",
       accounts: [
@@ -31,17 +32,17 @@ test("Revolut EUR and USD accounts with the same IBAN belong to the same person"
   };
 
   expect(ebAccounts(sessions).map(({ account, owner, pockets }) => ({ account, owner, pockets }))).toEqual([
-    { account: "revolut_member1", owner: "member1", pockets: [] },
+    { account: accountFor("revolut", PRIMARY_ID), owner: PRIMARY_ID, pockets: [] },
     { account: "revolut_joint", owner: "joint", pockets: [] },
     // Savings pockets have no IBAN; their balances count with Member B's personal account, never the joint one.
-    { account: "revolut_member2", owner: "member2", pockets: ["member2-pocket-1", "member2-pocket-2"] },
+    { account: accountFor("revolut", SECONDARY_ID), owner: SECONDARY_ID, pockets: ["member2-pocket-1", "member2-pocket-2"] },
   ]);
 });
 
 test("Monobank balances exclude the credit limit and convert each Black card currency to EUR", async () => {
   const balances = await Effect.runPromise(
     monoBalances(
-      "member1",
+      PRIMARY_ID,
       {
         accounts: [
           { id: "uah", type: "black", currencyCode: 980, balance: 1000, creditLimit: 6000 },
@@ -72,8 +73,8 @@ test("Trading 212 card payments settled overnight count on the day they were mad
 
 test("Monobank and Trading 212 rows carry the payment's time of day, Enable Banking rows do not", () => {
   const mono = fromMonobank(
-    "monobank_member1",
-    "member1",
+    accountFor("monobank", PRIMARY_ID),
+    PRIMARY_ID,
     { id: "i", time: Date.parse("2026-11-27T21:57:35Z") / 1000, amount: -150754, description: "Coffee", mcc: 5812 },
     50,
   );
@@ -82,7 +83,7 @@ test("Monobank and Trading 212 rows carry the payment's time of day, Enable Bank
   const t212 = fromT212({ type: "WITHDRAW", amount: -3.1, currency: "EUR", reference: "r", dateTime: "2026-11-25T08:30:08Z" });
   expect(t212.date).toBe("2026-11-25"); // 10:30 in Helsinki, settled during the day
   expect(t212.time).toBe(10 * 3600 + 30 * 60 + 8);
-  const eb = fromEnableBanking("op", "member1", {
+  const eb = fromEnableBanking("op", PRIMARY_ID, {
     entry_reference: "x",
     credit_debit_indicator: "CRDT",
     transaction_amount: { amount: "1" },
@@ -99,9 +100,9 @@ test("Enable Banking money out counts on the day it started, money in on the day
     booking_date: "2026-11-30",
     value_date: "2026-11-30",
   };
-  expect(fromEnableBanking("op", "member1", { ...t, credit_debit_indicator: "CRDT" }).date).toBe("2026-11-30"); // A salary sent Friday
-  expect(fromEnableBanking("op", "member1", { ...t, credit_debit_indicator: "DBIT" }).date).toBe("2026-11-27");
-  expect(fromEnableBanking("op", "member1", { ...t, credit_debit_indicator: "CRDT", value_date: null, booking_date: null }).date).toBe(
+  expect(fromEnableBanking("op", PRIMARY_ID, { ...t, credit_debit_indicator: "CRDT" }).date).toBe("2026-11-30"); // A salary sent Friday
+  expect(fromEnableBanking("op", PRIMARY_ID, { ...t, credit_debit_indicator: "DBIT" }).date).toBe("2026-11-27");
+  expect(fromEnableBanking("op", PRIMARY_ID, { ...t, credit_debit_indicator: "CRDT", value_date: null, booking_date: null }).date).toBe(
     "2026-11-27",
   );
 });

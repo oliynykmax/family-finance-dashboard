@@ -18,5 +18,275 @@
   "example transport": {
     "category": "Transport",
     "confidence": "high"
+  },
+  "lidl": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "lidl suomi ky": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "prisma": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "s-market": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "s market": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "k-market": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "k market": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "k-supermarket": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "k supermarket": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "k-citymarket": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "k citymarket": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "alepa": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "sale": {
+    "category": "Groceries",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "tokmanni": {
+    "category": "Shopping & household",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "tokmanni oy": {
+    "category": "Shopping & household",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "normal": {
+    "category": "Shopping & household",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "normal finland": {
+    "category": "Shopping & household",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "clas ohlson": {
+    "category": "Shopping & household",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "ikea": {
+    "category": "Shopping & household",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "motonet": {
+    "category": "Shopping & household",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "gigantti": {
+    "category": "Electronics",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "verkkokauppa.com": {
+    "category": "Electronics",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "power": {
+    "category": "Electronics",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "hesburger": {
+    "category": "Restaurants & cafes",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "kotipizza": {
+    "category": "Restaurants & cafes",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "wolt": {
+    "category": "Restaurants & cafes",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "espresso house": {
+    "category": "Restaurants & cafes",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "hsl": {
+    "category": "Transport",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "hsl helsingin seudun liikenne": {
+    "category": "Transport",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "vr": {
+    "category": "Transport",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "vr group": {
+    "category": "Transport",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "vr yhtymä": {
+    "category": "Transport",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "matkahuolto": {
+    "category": "Transport",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "oy matkahuolto ab": {
+    "category": "Transport",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "onnibus": {
+    "category": "Transport",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "neste": {
+    "category": "Transport",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "elisa": {
+    "category": "Utilities & phone",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "elisa oyj": {
+    "category": "Utilities & phone",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "telia": {
+    "category": "Utilities & phone",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "telia finland": {
+    "category": "Utilities & phone",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "dna": {
+    "category": "Utilities & phone",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "dna oyj": {
+    "category": "Utilities & phone",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "fortum": {
+    "category": "Utilities & phone",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "fortum markets oy": {
+    "category": "Utilities & phone",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "helen": {
+    "category": "Utilities & phone",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "helen oy": {
+    "category": "Utilities & phone",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "intersport": {
+    "category": "Sports & hobbies",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "stadium": {
+    "category": "Sports & hobbies",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "finnkino": {
+    "category": "Entertainment & events",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "finnkino oy": {
+    "category": "Entertainment & events",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "yliopiston apteekki": {
+    "category": "Health & beauty",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "h&m": {
+    "category": "Clothing",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "h & m": {
+    "category": "Clothing",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
+  },
+  "zara": {
+    "category": "Clothing",
+    "confidence": "high",
+    "note": "Finnish starter catalog"
   }
 }

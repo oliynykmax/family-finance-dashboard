@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID } from "./Identity.ts";
 import { expect, test } from "bun:test";
 import type { Transaction } from "./contracts.ts";
 import {
@@ -50,14 +51,14 @@ test("only categories whose typed amount differs from the saved plan are changes
   });
 });
 
-const txn = (date: string, category: string, amount: number, flow = "expense", owner: Transaction["owner"] = "member1") =>
+const txn = (date: string, category: string, amount: number, flow = "expense", owner: Transaction["owner"] = PRIMARY_ID) =>
   ({ date, category, amount, flow, owner }) as unknown as Transaction;
 
 test("actuals use Analytics spending: refunds net out, later days and other months and income are left out", () => {
   const txns = [
     txn("2026-12-01", "Groceries", -100),
     txn("2026-12-02", "Groceries", 20),
-    txn("2026-12-02", "Pet care", -15.5, "expense", "member2"),
+    txn("2026-12-02", "Pet care", -15.5, "expense", SECONDARY_ID),
     txn("2026-12-05", "Groceries", -999),
     txn("2026-11-30", "Groceries", -50),
     txn("2026-12-01", "Salary", 3000, "income"),

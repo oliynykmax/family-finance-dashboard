@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID, ownerStyleKey } from "../../domain/Identity.ts";
 import { memberLabels } from "#domain/MemberLabels.ts";
 // The sections Yearly stats and the month page share, with the ids, classes and markup app.html had.
 import { type Accessor, createMemo, createSignal, For, Show } from "solid-js";
@@ -85,8 +86,8 @@ export const Legend = (props: { readonly items: ReadonlyArray<readonly [string, 
 );
 
 export const WHO_LEGEND = {
-  member1: ["var(--member1)", memberLabels.member1],
-  member2: ["var(--member2)", memberLabels.member2],
+  [PRIMARY_ID]: ["var(--member1)", memberLabels.member1],
+  [SECONDARY_ID]: ["var(--member2)", memberLabels.member2],
   joint: ["var(--joint)", "Joint account"],
 } as const;
 
@@ -300,8 +301,8 @@ export const FlowSection = (props: { readonly sel: Selection; readonly scope: Pa
 const PairSentence = (props: { readonly sel: Selection }) => {
   const s = createMemo(() => {
     const { edges, intoJoint, via } = pairFlows(props.sel);
-    const mo = edges.get("member1>member2")?.v || 0,
-      om = edges.get("member2>member1")?.v || 0;
+    const mo = edges.get(`${PRIMARY_ID}>${SECONDARY_ID}`)?.v || 0,
+      om = edges.get(`${SECONDARY_ID}>${PRIMARY_ID}`)?.v || 0;
     return { mo, om, intoJoint, via };
   });
   // app.html appended ". " and the next sentence as separate text nodes, which shape slightly differently from one
@@ -333,9 +334,9 @@ const PairSentence = (props: { readonly sel: Selection }) => {
                   ` This includes `,
                   amount(Math.abs(s().via)),
                   ` from ${s().via > 0 ? memberLabels.member1 : memberLabels.member2} putting more into the joint account (`,
-                  amount(s().intoJoint.member1),
+                  amount(s().intoJoint[PRIMARY_ID]),
                   " vs ",
-                  amount(s().intoJoint.member2),
+                  amount(s().intoJoint[SECONDARY_ID]),
                   ", shared half and half).",
                 ]}
               />
@@ -790,7 +791,7 @@ export const AccountsSection = (props: { readonly data: DashboardData; readonly 
               <For each={group()[1]}>
                 {({ bank, domain }) => (
                   <li>
-                    <Logo data={props.data} brand={bank} domain={domain} base={`var(--${group()[0]})`} hidden />
+                    <Logo data={props.data} brand={bank} domain={domain} base={`var(--${ownerStyleKey(group()[0])})`} hidden />
                     {bank}
                   </li>
                 )}

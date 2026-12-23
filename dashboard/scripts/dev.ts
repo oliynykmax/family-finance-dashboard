@@ -1,3 +1,4 @@
+import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
 // Local dashboard on http://localhost:5173 (or PORT) with the statement history (build/history.json) and a pretend API:
 // edits stay in memory and the banks are never called. The page is bundled again on every load.
 import { join } from "node:path";
@@ -9,28 +10,34 @@ import { root, staticData } from "./static.ts";
 import { vendorFiles } from "./vendor.ts";
 
 const checkedAt = new Date().toISOString();
-const feeds = ["op", "revolut_member1", "revolut_member2", "nordea_member2", "monobank_member1", "monobank_member2", "t212"].map(
-  (feed) => ({
-    feed,
-    checkedAt,
-    okAt: checkedAt,
-    error: null,
-  }),
-);
+const feeds = [
+  "op",
+  accountFor("revolut", PRIMARY_ID),
+  accountFor("revolut", SECONDARY_ID),
+  accountFor("nordea", SECONDARY_ID),
+  accountFor("monobank", PRIMARY_ID),
+  accountFor("monobank", SECONDARY_ID),
+  "t212",
+].map((feed) => ({
+  feed,
+  checkedAt,
+  okAt: checkedAt,
+  error: null,
+}));
 // Made-up balances for /net-worth. NET_WORTH=one shows a single day of history, NET_WORTH=empty no balances at all.
 const hour = 60 * 60 * 1000;
 const ago = (hours: number) => new Date(Date.now() - hours * hour).toISOString();
 const netWorthAccounts = [
   { feed: "op", currency: "EUR", amount: 4210.55, eur: 4210.55, asOf: ago(1) },
-  { feed: "revolut_member1", currency: "EUR", amount: 312.4, eur: 312.4, asOf: ago(1) },
-  { feed: "monobank_member1", currency: "UAH", amount: 18250.3, eur: 376.12, asOf: ago(1) },
-  { feed: "monobank_member1", currency: "USD", amount: 120, eur: 110.5, asOf: ago(1) },
+  { feed: accountFor("revolut", PRIMARY_ID), currency: "EUR", amount: 312.4, eur: 312.4, asOf: ago(1) },
+  { feed: accountFor("monobank", PRIMARY_ID), currency: "UAH", amount: 18250.3, eur: 376.12, asOf: ago(1) },
+  { feed: accountFor("monobank", PRIMARY_ID), currency: "USD", amount: 120, eur: 110.5, asOf: ago(1) },
   { feed: "t212", currency: "EUR", amount: 1563.04, eur: 1563.04, asOf: ago(2), part: "cash" },
   { feed: "t212", currency: "EUR", amount: 8312.16, eur: 8312.16, asOf: ago(2), part: "investments" },
-  { feed: "nordea_member2", currency: "EUR", amount: 2640, eur: 2640, asOf: ago(1) },
-  { feed: "revolut_member2", currency: "EUR", amount: -42.18, eur: -42.18, asOf: ago(30) },
-  { feed: "revolut_member2", currency: "EUR", amount: 3000, eur: 3000, asOf: ago(30), part: "savings" },
-  { feed: "monobank_member2", currency: "UAH", amount: 0, eur: 0, asOf: ago(1) },
+  { feed: accountFor("nordea", SECONDARY_ID), currency: "EUR", amount: 2640, eur: 2640, asOf: ago(1) },
+  { feed: accountFor("revolut", SECONDARY_ID), currency: "EUR", amount: -42.18, eur: -42.18, asOf: ago(30) },
+  { feed: accountFor("revolut", SECONDARY_ID), currency: "EUR", amount: 3000, eur: 3000, asOf: ago(30), part: "savings" },
+  { feed: accountFor("monobank", SECONDARY_ID), currency: "UAH", amount: 0, eur: 0, asOf: ago(1) },
   { feed: "revolut_joint", currency: "EUR", amount: 815, eur: 815, asOf: ago(1) },
 ];
 const netWorthTotal = netWorthAccounts.reduce((total, row) => total + row.eur, 0);
@@ -75,7 +82,12 @@ const server = Bun.serve({
     "/api/refresh": { POST: () => Response.json({ refreshed: false }, noStore) },
     "/api/net-worth": () => Response.json(netWorth, noStore),
     "/api/data": async () => {
-      const rows: unknown = await Bun.file(join(root, "examples/demo-transactions.json")).json();
+      const demo = (await Bun.file(join(root, "examples/demo-transactions.json")).json()) as Array<{ owner: string; account: string }>;
+      const rows = demo.map((row) => ({
+        ...row,
+        owner: row.owner === "member1" ? PRIMARY_ID : row.owner === "member2" ? SECONDARY_ID : row.owner,
+        account: row.account.replace(/_member1$/, "_" + PRIMARY_ID).replace(/_member2$/, "_" + SECONDARY_ID),
+      }));
       return Response.json(
         { rows, feeds, checkedAt, edits: [...edits.values()], deleted: [...deleted.values()], merchantLogos: [...logos.values()] },
         noStore,
