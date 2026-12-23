@@ -8,6 +8,7 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         profile: [default, existing-instance]
     defaults:
@@ -20,7 +21,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.5.0'
-      - run: bun install --frozen-lockfile
+      - run: mkdir -p node_modules && bun install --frozen-lockfile
       - run: bun run setup
       - if: matrix.profile == 'existing-instance'
         run: |
