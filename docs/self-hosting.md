@@ -8,10 +8,10 @@ From `dashboard/`:
 
 ```sh
 bun install --frozen-lockfile
-bun run setup
+bun run setup --guide
 ```
 
-The local demo initializes automatically; production setup creates configuration files for you to customize.
+The local demo initializes automatically. The guided setup validates Cloudflare IDs, hostname, allowlisted emails and start date, and can initialize a new household roster. Plain `bun run setup` creates local example files without prompts. Run `bun run doctor` for an offline preflight before deployment; it does not contact Cloudflare or read secret values.
 
 Create a D1 database (`cf d1 create --name family-finance`) and two KV namespaces (OAuth grants and optional Android release assets). In `instance.local.json`, enter their IDs, your account ID, worker name, hostname, allowed emails and start date. Example values cannot deploy.
 
@@ -127,8 +127,30 @@ Create the secrets from the following instructions, set the matching flag(s) in 
 
 1. Sign up at [Enable Banking](https://enablebanking.com/sign-in/). In the [Control Panel](https://enablebanking.com/docs/api/control-panel/), create a production application and register `https://YOUR_HOST/bank/callback`. Generate an RSA key and download the private PEM file. Set `FINANCE_ENABLE_BANKING_APP_ID` to the application UUID and `FINANCE_ENABLE_BANKING_KEY` to the complete private key in unencrypted PKCS#8 PEM format (including its BEGIN/END lines). If the key starts with `BEGIN RSA PRIVATE KEY`, convert it locally using `openssl pkcs8 -topk8 -nocrypt -in original.pem -out key-pkcs8.pem`.
 2. For personal use, follow the provider's [restricted account linking](https://enablebanking.com/docs/api/linked-accounts/) process to activate the application for eligible accounts. For accounts beyond those permitted under restricted activation, check the provider's production approval requirements. Each account owner must authorize access.
-3. Follow the [API quick start](https://enablebanking.com/docs/api/quick-start/) or its [official examples](https://github.com/enablebanking/enablebanking-api-samples) in a private local environment. Use the registered app UUID and PEM to sign an RS256 JWT. Find the bank with `GET /aspsps?country=FI`; use the returned bank name, country and maximum consent duration when requesting `POST /auth`. Set the exact registered callback, a random state, `psu_type: "personal"` and an allowed `access.valid_until`. Open the returned authorization URL and complete bank authentication yourself. Verify the callback state matches your original request, then exchange its code with `POST /sessions`. The dashboard's bank callback displays the authorization result; it does **not** exchange the code automatically. Keep the dashboard signed in when using that callback.
-4. Convert the [session response](https://enablebanking.com/docs/api/reference/) to a JSON object stored as `FINANCE_ENABLE_BANKING_SESSIONS`. Use `session_id` for `id`, `access.valid_until` for `valid_until` (UTC ISO timestamp), and each account's `uid`, `account_id.iban` (or `null`) and `currency`. The following is a format example, not a real session:
+3. Register `https://YOUR_HOST/bank/callback` and sign into your deployed dashboard in the browser. The local CLI signs requests, asks you to complete consent in the browser, verifies the callback address and state, and exchanges the one-time code. Set `ENABLE_BANKING_APP_ID` and `ENABLE_BANKING_KEY_FILE` (the path to your private application PEM) in your local environment. Do not include the key or a callback address in command arguments or Git.
+
+   ```sh
+   # Only for a new installation with no existing bank sessions:
+   bun run bank init
+   bun run bank connect Nordea alex
+   bun run bank status
+   ```
+
+   Replace `Nordea` and `alex` with the supported bank (`OP`, `Nordea`, `Revolut`) and your actual stable member ID. The default bank country is FI; specify another supported country as the final argument if necessary. Follow the displayed authorization URL and paste the complete returned address into the waiting prompt. The account owner must authorize this themselves. The CLI stores the session in ignored, mode-0600 `dashboard/bank-sessions.local.json`, with no session identifiers printed.
+
+4. Create the sessions secret (`FINANCE_ENABLE_BANKING_SESSIONS`) with value `{}` when first setting up. For an existing instance, securely restore the **complete** prior sessions JSON to `bank-sessions.local.json` with file permissions 0600 instead of initializing an empty file. The Secrets Store API cannot read previous secret values. Keep the local private copy up to date and backed up securely; publication replaces the entire secret.
+
+   With your scoped Cloudflare Secrets Store token in `CLOUDFLARE_API_TOKEN` and matching account in `CLOUDFLARE_ACCOUNT_ID`, use the store and existing secret IDs (find them with `cf secrets-store stores list` and `cf secrets-store secrets list --store-id STORE_ID`):
+
+   ```sh
+   bun run bank publish STORE_ID SECRET_ID
+   ```
+
+   The CLI verifies the store and secret names against the instance configuration before changing only the secret value. It asks for the hostname as confirmation. Enable the bank feed and redeploy if this is its first activation.
+
+For renewal, run `bun run bank status` to find sessions approaching expiry (use `--remote` to also check provider state). Repeat `bank connect` for the same bank/member, then publish the complete file. Renewing requires fresh user consent; the CLI preserves other sessions, checks that existing EUR accounts are still authorized, and requires no deployment for an updated session secret. The feed maps only supported EUR accounts; the first eligible account is used and each shared Revolut account requires joint mode. See the [Enable Banking API reference](https://enablebanking.com/docs/api/reference/) for provider details.
+
+Advanced fallback: use the [API quick start](https://enablebanking.com/docs/api/quick-start/) or [official samples](https://github.com/enablebanking/enablebanking-api-samples) in a private local environment: sign a JWT, request available ASPSPs, initiate `POST /auth` with a random state, registered callback and `psu_type: "personal"`, check the returned state, then exchange the code via `POST /sessions`. Map the response to the format below (example values only). Keep all entries together; use the CLI to publish or set the existing session secret through the Secrets Store dashboard.
 
 ```json
 {
@@ -136,17 +158,12 @@ Create the secrets from the following instructions, set the matching flag(s) in 
     "id": "SESSION_UUID",
     "valid_until": "2027-03-01T12:00:00Z",
     "accounts": [
-      {
-        "uid": "ACCOUNT_UUID",
-        "iban": "REPLACE_WITH_IBAN",
-        "currency": "EUR"
-      }
+      { "uid": "ACCOUNT_UUID", "iban": "REPLACE_WITH_IBAN", "currency": "EUR" }
     ]
   }
 }
 ```
 
-Use exact keys `OP/<member-id>`, `Nordea/<member-id>` or `Revolut/<member-id>`, matching your configured household IDs. Only EUR accounts are mapped; for each bank/member the first eligible account is used. The primary OP account retains its original ID; other OP accounts use `op_<id>`. Shared Revolut accounts use `joint` when enabled. Repeat the authorization flow and replace the relevant session entry before consent expires; there is no automatic consent renewal.
 
 ### Monobank
 

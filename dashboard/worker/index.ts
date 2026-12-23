@@ -17,6 +17,7 @@ import {
 } from "./android-release.ts";
 import { androidSignInReturn } from "./android-sign-in.ts";
 import * as Banks from "./banks.ts";
+import { bankCallback } from "./bank-callback.ts";
 import { bybitBalance, bybitCardHistory } from "./bybit.ts";
 import { refreshFeed } from "./feed-refresh.ts";
 import { reconcileNordea } from "./nordea.ts";
@@ -107,12 +108,16 @@ export default Cloudflare.Worker(
         issuer: read(bound.issuer),
       }),
       eb: Effect.all({ key: readOptional(bound.ebKey), appId: readOptional(bound.ebAppId) }),
-      ebSessions: readOptional(bound.ebSessions, "{}").pipe(Effect.map((s) => JSON.parse(s) as Banks.EbSessions)),
       mono: Effect.forEach(monoBindings, ([id, client]) => read(client).pipe(Effect.map((token) => [id, token] as const))).pipe(
         Effect.map((pairs): Record<string, string> => Object.fromEntries(pairs.filter(([, token]) => token))),
       ),
       t212: Effect.all({ id: readOptional(bound.t212Id), secret: readOptional(bound.t212Secret) }),
     }).pipe(Effect.orDie);
+    // Session consent may be renewed independently of an isolate. Only long-lived credentials are cached.
+    const readEbSessions = readOptional(bound.ebSessions, "{}").pipe(
+      Effect.map((s) => JSON.parse(s) as Banks.EbSessions),
+      Effect.orDie,
+    );
     const bybit = Effect.all({ id: readOptional(bound.bybitId), secret: readOptional(bound.bybitSecret) }).pipe(
       Effect.mapError(() => new Banks.BankError({ feed: "bybit", message: "Bybit credentials unavailable" })),
     );
@@ -216,7 +221,8 @@ export default Cloudflare.Worker(
     const refresh = (opts: { psu?: Banks.Psu; origin?: string }) =>
       Effect.gen(function* () {
         if (env.FINANCE_CUTOVER_ACTIVE !== "true" || !hasBankFeeds()) return;
-        const { access, eb, ebSessions: sessions, mono, t212 } = yield* secrets;
+        const { access, eb, mono, t212 } = yield* secrets;
+        const sessions = yield* readEbSessions;
         const roster = yield* rosterStore.read;
         const feeds = yield* feedRows;
         const since = (feed: string, days: number) => (feeds.get(feed)?.ok_at ? Banks.daysAgo(days) : API_START);
@@ -304,16 +310,25 @@ export default Cloudflare.Worker(
     const data = Effect.gen(function* () {
       const start = performance.now();
       yield* rosterStore.read;
-      const results = yield* db.batch<Record<string, unknown>>([...dataQueries.map((query) => db.prepare(query)), ...rosterStore.queries()]);
+      const results = yield* db.batch<Record<string, unknown>>([
+        ...dataQueries.map((query) => db.prepare(query)),
+        ...rosterStore.queries(),
+      ]);
       const read = performance.now();
-      const response = json(dataBody(results.map((result) => result.results), rosterFromRows(results.slice(-2).map((r) => r.results))));
+      const response = json(
+        dataBody(
+          results.map((result) => result.results),
+          rosterFromRows(results.slice(-2).map((r) => r.results)),
+        ),
+      );
       const end = performance.now();
       response.headers.set("Server-Timing", `d1;dur=${(read - start).toFixed(1)}, total;dur=${(end - start).toFixed(1)}`);
       return response;
     });
 
     const netWorth = Effect.gen(function* () {
-      const { ebSessions, mono } = yield* secrets;
+      const { mono } = yield* secrets;
+      const ebSessions = yield* readEbSessions;
       const balances = yield* wealth.read(wealthFeeds(ebSessions, mono, yield* rosterStore.read));
       return json(JSON.stringify(balances));
     });
@@ -395,7 +410,7 @@ export default Cloudflare.Worker(
         if (!hasBankFeeds()) return json(`{"refreshed":false}`);
         const feeds = yield* feedRows;
         const checked = [...feeds.values()].map((f) => Date.parse(f.checked_at ?? "") || 0);
-        const { ebSessions: sessions } = yield* secrets;
+        const sessions = yield* readEbSessions;
         const hasNewAccount = Banks.ebAccounts(sessions, yield* rosterStore.read).some(({ account }) => !feeds.has(account));
         // The header's refresh button forces a check, but not twice within a few seconds (a double tap).
         const force = new URL(req.url).searchParams.has("force");
@@ -430,15 +445,6 @@ export default Cloudflare.Worker(
         yield* db.batch(upsert([Banks.monoRow(who, body.data.statementItem, f.state.rate ?? 50)]));
         return new Response("ok");
       });
-
-    const bankCallback = (req: Request) =>
-      new Response(
-        `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bank connected</title>` +
-          `<body style="font:16px system-ui;max-width:40rem;margin:10vh auto;padding:0 1rem;color-scheme:light dark"><h1 style="font-size:1.4rem">Bank login done</h1>` +
-          `<p>Copy this page's address into <code>your Enable Banking session setup command '&lt;address&gt;'</code>, then store the session in your instance’s Secrets Store.</p>` +
-          `<p style="word-break:break-all;opacity:.7">${new URL(req.url).search.replace(/[<>&"]/g, "")}</p>`,
-        { headers: { "Content-Type": "text/html; charset=utf-8" } },
-      );
 
     // What MCP agents read and change. Rows and edits come from D1 like /api/data, the rules from the deployed rules.json.
     type Run = <A, E>(e: Effect.Effect<A, E, RuntimeContext>) => Promise<A>;
@@ -489,7 +495,8 @@ export default Cloudflare.Worker(
         );
       },
       netWorth: async () => {
-        const { ebSessions, mono } = await run(secrets);
+        const { mono } = await run(secrets);
+        const ebSessions = await run(readEbSessions);
         return run(wealth.read(wealthFeeds(ebSessions, mono, await run(rosterStore.read))));
       },
       refresh: async () => {
@@ -718,7 +725,7 @@ export default Cloudflare.Worker(
           else if (path === "/api/deleted" && req.method === "POST" && email) res = yield* saveDeleted(req, email);
           else if (path === "/api/plans" && req.method === "GET") res = yield* readPlans(req);
           else if (path === "/api/plans" && req.method === "PUT" && email) res = yield* savePlans(req, email);
-          else if (path === "/bank/callback") res = bankCallback(req);
+          else if (path === "/bank/callback") res = bankCallback();
           else if (path.startsWith("/api/")) res = json(`{"error":"not found"}`, 404);
           else res = yield* Effect.promise(() => (env.ASSETS as { fetch: (r: Request) => Promise<Response> }).fetch(req));
         }

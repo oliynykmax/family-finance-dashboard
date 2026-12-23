@@ -23,3 +23,9 @@ dashboard/member-ids.local.ts
 instance-assets.local/
 
 dashboard/members.local.toml
+
+# Local bank consent records and interrupted atomic saves
+dashboard/bank-sessions.local.json
+dashboard/bank-sessions.local.json.lock
+dashboard/*.local.json.*.local
+dashboard/*.local.toml.*.local

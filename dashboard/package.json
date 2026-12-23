@@ -17,7 +17,9 @@
     "db:migrate": "bun scripts/db-migrate.ts",
     "import:sql": "bun worker/seed.ts",
     "deploy:self-host": "bun scripts/deploy-self-host.ts",
-    "test:smoke": "bun scripts/smoke.ts"
+    "test:smoke": "bun scripts/smoke.ts",
+    "doctor": "bun scripts/init.ts --quiet && bun scripts/doctor.ts",
+    "bank": "bun scripts/init.ts --quiet && bun scripts/bank.ts"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.4.0",
