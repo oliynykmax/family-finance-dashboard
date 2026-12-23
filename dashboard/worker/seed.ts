@@ -56,7 +56,7 @@ export function importSql(input: unknown) {
     statements.push(
       "INSERT INTO txns(id,account,date,source,pending,row) VALUES " +
         rows.slice(i, i + 50).join(",") +
-        " ON CONFLICT(id) DO UPDATE SET account=excluded.account,date=excluded.date,row=excluded.row WHERE txns.source='statement-import';",
+        " ON CONFLICT(id) DO UPDATE SET account=CASE WHEN txns.account=excluded.account AND json_extract(txns.row,'$.owner')=json_extract(excluded.row,'$.owner') THEN excluded.account ELSE NULL END,date=excluded.date,row=excluded.row WHERE txns.source='statement-import';",
     );
   return statements.join("\n");
 }
