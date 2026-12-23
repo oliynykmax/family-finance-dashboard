@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dashboard/dist/
 dashboard/.alchemy/
 dashboard/instance.local.json

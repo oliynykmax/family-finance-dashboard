@@ -34,7 +34,7 @@ export async function staticData() {
     ),
   );
   const files = new Map<string, string>();
-  for (const folder of ["build/logos", "rules.local/logos"]) {
+  for (const folder of ["rules/logos", "build/logos", "rules.local/logos"]) {
     const path = join(root, folder);
     const entries = await readdir(path, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return [];

@@ -52,7 +52,11 @@ bun run import:sql /path/to/private-transactions.json > /path/to/private-import.
 
 Apply the generated SQL to your own database using your normal D1 SQL import workflow. Do not mix overlapping statement imports and live feeds unless you understand the overlap reconciliation; use matching account keys and consistent IDs. Do not check real imports or outputs into Git.
 
-### Personalize rules
+### Finnish starter catalog
+
+Fresh installations include 36 common merchant chains and 54 exact normalized name aliases, with categories and website domains. Ten reusable logo assets are bundled locally, with source and rights notes in [rules/logos/NOTICE.md](rules/logos/NOTICE.md). Unmatched merchants and brands without a redistributable image keep their normal category icon. No requests to external logo services are needed. Each installation can supply its own authorized PNGs in `rules.local/logos/` (named by domain) to replace defaults; an existing `rules.local/merchants.json` or `rules.local/brands.json` replaces the corresponding starter file to preserve existing categorization. User-edited categories retain priority.
+
+## Personalize rules
 
 Optional overrides live in ignored `rules.local/`, with the same names as the example `rules/` JSON files. They include merchant/category rules, logo domains, exact transfer aliases, custom account labels, offsets, rebooking, and map points. Use an alias with the normalized merchant key and a target of your configured member ID, `joint`, `self` or `cash` for household transfers. Local `transferPatterns.json` supports bounded merchant-name patterns, and `incomeEvents.json` can assign income to a configured historical event. All of these files are instance data, not public source. No private rules or logo images should be committed. Category edits in the UI are stored in D1. Chart JS, CSS and fonts are bundled from pinned dependencies, rather than loaded as executable CDN scripts. If you add map locations and open a map, the map tile provider receives the requested tile area; do not add private locations if that is undesirable.
 
@@ -75,4 +79,6 @@ The repository CI builds and tests with example configuration only. It never dep
 
 Cloudflare remote deployment and live bank enrollment must be verified by each operator against an isolated instance; passing local tests does not establish that their credentials or DNS are configured.
 
-The source candidate is intended for open-source release after a final privacy/secret/license review. No personal-instance source history is included.
+## License
+
+MIT (see [LICENSE](LICENSE)). Third-party assets retain their own licenses. Brand names identify merchants, not product affiliation or endorsement. No personal-instance source history is included.

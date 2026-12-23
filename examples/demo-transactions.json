@@ -238,5 +238,21 @@
     "iban": "",
     "merchant": "example transport",
     "source": "fixture"
+  },
+  {
+    "id": "demo-starter-lidl",
+    "date": "2026-12-02",
+    "account": "revolut_joint",
+    "owner": "joint",
+    "amount": -12.34,
+    "amount_orig": -12.34,
+    "currency": "EUR",
+    "counterparty": "Lidl",
+    "kind": "CARD PAYMENT",
+    "details": "",
+    "party": "",
+    "iban": "",
+    "merchant": "lidl",
+    "source": "fixture"
   }
 ]

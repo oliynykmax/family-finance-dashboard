@@ -25,6 +25,7 @@ try {
   page.on("request", (r) => {
     if (!r.url().startsWith(origin) && !r.url().startsWith("data:")) extern.push(new URL(r.url()).hostname);
   });
+  await page.addInitScript(() => localStorage.setItem("ff-payment-icons", "classic"));
   await page.goto(origin + "/");
   await page.getByRole("heading", { name: "Analytics", exact: true }).waitFor();
   await page.getByText("Spending by category", { exact: true }).waitFor();
@@ -37,6 +38,13 @@ try {
   await page.getByRole("button", { name: "Change Groceries plan, €450.00" }).waitFor();
   await page.getByRole("link", { name: "Payments", exact: true }).click();
   await page.getByText("Example grocery", { exact: true }).first().waitFor();
+  const lidl = page.locator('img.payment-merchant-mark[src="/logos/lidl.fi.png"]').first();
+  await lidl.waitFor({ state: "visible" });
+  await page.waitForFunction(() => Array.from(document.querySelectorAll<HTMLImageElement>('img.payment-merchant-mark[src="/logos/lidl.fi.png"]')).some((img) => img.complete && img.naturalWidth > 0));
+  await page.locator(".cicon svg.material-payment-icon").first().waitFor({ state: "visible" });
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Toggle theme" }).click();
+  if (await page.locator(".classic-payment-icon").count()) throw new Error("Classic payment icons rendered");
+  if (await page.locator("html[data-payment-icons]").count()) throw new Error("Legacy theme icon toggle still active");
   if (errors.length || extern.length) throw new Error(`Unexpected browser events: ${JSON.stringify({ errors, extern })}`);
   console.log("Analytics, plan save/reload and payment list verified; no external requests or page errors.");
 } finally {

@@ -240,12 +240,11 @@ export const CATEGORY_ICONS: Readonly<Record<string, IconName>> = {
   "Other spending": "what",
 };
 
-// A round icon in a colour: the category's group colour, or --g7 for a category the family added.
+// A Material icon in a colour: the category's group colour, or --g7 for a category the family added.
 export const Circle = (props: { readonly icon: IconName; readonly color: string }) => (
-  <span class={MATERIAL_PAYMENT_PATHS[props.icon] ? "cicon has-material-icon" : "cicon"} style={`--c: ${props.color};`}>
-    <Icon name={props.icon} extra="classic-payment-icon" />
+  <span class={"cicon"} style={`--c: ${props.color};`}>
     <svg class="i material-payment-icon" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
-      <path d={MATERIAL_PAYMENT_PATHS[props.icon]} />
+      <path d={MATERIAL_PAYMENT_PATHS[props.icon] ?? MATERIAL_PAYMENT_PATHS.what} />
     </svg>
   </span>
 );

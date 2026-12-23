@@ -1,1 +1,218 @@
-{}
+{
+  "lidl": {
+    "brand": "Lidl",
+    "domain": "lidl.fi"
+  },
+  "lidl suomi ky": {
+    "brand": "Lidl",
+    "domain": "lidl.fi"
+  },
+  "prisma": {
+    "brand": "Prisma",
+    "domain": "prisma.fi"
+  },
+  "s-market": {
+    "brand": "S-market",
+    "domain": "s-market.fi"
+  },
+  "s market": {
+    "brand": "S-market",
+    "domain": "s-market.fi"
+  },
+  "k-market": {
+    "brand": "K-Market",
+    "domain": "k-ruoka.fi"
+  },
+  "k market": {
+    "brand": "K-Market",
+    "domain": "k-ruoka.fi"
+  },
+  "k-supermarket": {
+    "brand": "K-Supermarket",
+    "domain": "k-supermarket.fi"
+  },
+  "k supermarket": {
+    "brand": "K-Supermarket",
+    "domain": "k-supermarket.fi"
+  },
+  "k-citymarket": {
+    "brand": "K-Citymarket",
+    "domain": "k-citymarket.fi"
+  },
+  "k citymarket": {
+    "brand": "K-Citymarket",
+    "domain": "k-citymarket.fi"
+  },
+  "alepa": {
+    "brand": "Alepa",
+    "domain": "alepa.fi"
+  },
+  "sale": {
+    "brand": "Sale",
+    "domain": "sale.fi"
+  },
+  "tokmanni": {
+    "brand": "Tokmanni",
+    "domain": "tokmanni.fi"
+  },
+  "tokmanni oy": {
+    "brand": "Tokmanni",
+    "domain": "tokmanni.fi"
+  },
+  "normal": {
+    "brand": "Normal",
+    "domain": "normal.fi"
+  },
+  "normal finland": {
+    "brand": "Normal",
+    "domain": "normal.fi"
+  },
+  "clas ohlson": {
+    "brand": "Clas Ohlson",
+    "domain": "clasohlson.com"
+  },
+  "ikea": {
+    "brand": "IKEA",
+    "domain": "ikea.com"
+  },
+  "motonet": {
+    "brand": "Motonet",
+    "domain": "motonet.fi"
+  },
+  "gigantti": {
+    "brand": "Gigantti",
+    "domain": "gigantti.fi"
+  },
+  "verkkokauppa.com": {
+    "brand": "Verkkokauppa.com",
+    "domain": "verkkokauppa.com"
+  },
+  "power": {
+    "brand": "Power",
+    "domain": "power.fi"
+  },
+  "hesburger": {
+    "brand": "Hesburger",
+    "domain": "hesburger.fi"
+  },
+  "kotipizza": {
+    "brand": "Kotipizza",
+    "domain": "kotipizza.fi"
+  },
+  "wolt": {
+    "brand": "Wolt",
+    "domain": "wolt.com"
+  },
+  "espresso house": {
+    "brand": "Espresso House",
+    "domain": "espressohouse.com"
+  },
+  "hsl": {
+    "brand": "HSL",
+    "domain": "hsl.fi"
+  },
+  "hsl helsingin seudun liikenne": {
+    "brand": "HSL",
+    "domain": "hsl.fi"
+  },
+  "vr": {
+    "brand": "VR",
+    "domain": "vr.fi"
+  },
+  "vr group": {
+    "brand": "VR",
+    "domain": "vr.fi"
+  },
+  "vr yhtymä": {
+    "brand": "VR",
+    "domain": "vr.fi"
+  },
+  "matkahuolto": {
+    "brand": "Matkahuolto",
+    "domain": "matkahuolto.fi"
+  },
+  "oy matkahuolto ab": {
+    "brand": "Matkahuolto",
+    "domain": "matkahuolto.fi"
+  },
+  "onnibus": {
+    "brand": "Onnibus",
+    "domain": "onnibus.com"
+  },
+  "neste": {
+    "brand": "Neste",
+    "domain": "neste.fi"
+  },
+  "elisa": {
+    "brand": "Elisa",
+    "domain": "elisa.fi"
+  },
+  "elisa oyj": {
+    "brand": "Elisa",
+    "domain": "elisa.fi"
+  },
+  "telia": {
+    "brand": "Telia",
+    "domain": "telia.fi"
+  },
+  "telia finland": {
+    "brand": "Telia",
+    "domain": "telia.fi"
+  },
+  "dna": {
+    "brand": "DNA",
+    "domain": "dna.fi"
+  },
+  "dna oyj": {
+    "brand": "DNA",
+    "domain": "dna.fi"
+  },
+  "fortum": {
+    "brand": "Fortum",
+    "domain": "fortum.fi"
+  },
+  "fortum markets oy": {
+    "brand": "Fortum",
+    "domain": "fortum.fi"
+  },
+  "helen": {
+    "brand": "Helen",
+    "domain": "helen.fi"
+  },
+  "helen oy": {
+    "brand": "Helen",
+    "domain": "helen.fi"
+  },
+  "intersport": {
+    "brand": "Intersport",
+    "domain": "intersport.fi"
+  },
+  "stadium": {
+    "brand": "Stadium",
+    "domain": "stadium.fi"
+  },
+  "finnkino": {
+    "brand": "Finnkino",
+    "domain": "finnkino.fi"
+  },
+  "finnkino oy": {
+    "brand": "Finnkino",
+    "domain": "finnkino.fi"
+  },
+  "yliopiston apteekki": {
+    "brand": "Yliopiston Apteekki",
+    "domain": "yliopistonapteekki.fi"
+  },
+  "h&m": {
+    "brand": "H&M",
+    "domain": "hm.com"
+  },
+  "h & m": {
+    "brand": "H&M",
+    "domain": "hm.com"
+  },
+  "zara": {
+    "brand": "Zara",
+    "domain": "zara.com"
+  }
+}

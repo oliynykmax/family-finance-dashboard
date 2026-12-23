@@ -293,7 +293,7 @@ const PaymentRow = (props: {
       </span>
       <div>
         <div class="nm">
-          <Show when={!props.masked && props.data.logos[`merchant-logo:${t.merchant}`]}>
+          <Show when={!props.masked && (props.data.logos[`merchant-logo:${t.merchant}`] || props.data.logos[t.domain])}>
             {(logo) => <img class="payment-merchant-mark" src={logo()} alt="" />}
           </Show>
           <span>{t.brand}</span>
