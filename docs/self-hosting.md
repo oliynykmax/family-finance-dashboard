@@ -4,16 +4,25 @@ Use your own Cloudflare account and domain. Enable Workers, D1, KV, Secrets Stor
 
 ## 1. Configure the instance
 
+Authenticate the [Cloudflare CLI](https://developers.cloudflare.com/fundamentals/api/get-started/) to your intended account, then create a new D1 database and two KV namespaces. Save their IDs; reuse your existing resources when upgrading.
+
+```sh
+cf d1 create --name family-finance
+cf kv namespaces create --title finance-oauth
+cf kv namespaces create --title finance-android
+```
+
 From `dashboard/`:
 
 ```sh
 bun install --frozen-lockfile
 bun run setup --guide
+bun run doctor
 ```
 
 The local demo initializes automatically. The guided setup validates Cloudflare IDs, hostname, allowlisted emails and start date, and can initialize a new household roster. Plain `bun run setup` creates local example files without prompts. Run `bun run doctor` for an offline preflight before deployment; it does not contact Cloudflare or read secret values.
 
-Create a D1 database (`cf d1 create --name family-finance`) and two KV namespaces (OAuth grants and optional Android release assets). In `instance.local.json`, enter their IDs, your account ID, worker name, hostname, allowed emails and start date. Example values cannot deploy.
+In `instance.local.json`, enter the D1 and KV IDs, account ID, worker name, hostname, allowed emails and start date. The KV namespaces hold OAuth grants and optional Android release assets. Example values cannot deploy.
 
 Configure the household in `dashboard/members.local.toml` (created by setup):
 
@@ -28,6 +37,8 @@ label = "Alex"
 Add more `[[members]]` blocks for any household size. `joint` defaults to enabled with multiple members; set it explicitly to override. `jointLabel` optionally changes the shared account label. Keep IDs stable and in the same order after importing transactions or connecting banks (the first two retain legacy provider roles). Names can change. TOML seeds D1 once, on the first dashboard request. Afterwards, reconnect MCP with the optional `finance:members` permission and use `finance.members()`, `finance.addMember({id: "alex", label: "Alex"})` or `finance.renameMember({id: "alex", label: "Alex Smith"})`. Refresh the dashboard to see changes. No redeployment is needed. IDs are immutable and members cannot be deleted. Access and bank credentials are separate. A single member without a joint account has no people filter.
 
 An empty `members = []` preserves older `member-ids.local.ts` and `member-labels.local.json` profiles, including stored account IDs. The roster includes display names only; set all authorized sign-in addresses separately in `instance.local.json`. Everyone authorized for an instance sees the same household ledger; this is not multi-tenant isolation.
+
+[Configure reporting currency, time zone and per-member bank connections](reporting-and-connections.md) before deploying. EUR remains the ledger and budget unit.
 
 ## 2. Protect access
 
@@ -65,7 +76,7 @@ CI=true CLOUDFLARE_ACCOUNT_ID=YOUR_ACCOUNT_ID FINANCE_CUTOVER_ACTIVE=true bun ru
 
 Alchemy attaches the Worker to your custom domain (`ingressMode: custom-domain`). Existing deployments can use `service-binding` ingress and `hostAliases` to retain same-account Pages or Worker routing. The origin has no workers.dev hostname or preview access.
 
-Confirm anonymous `/api/data` returns 401 and allowed users can sign in.
+Confirm anonymous `/api/data` returns 401 and allowed users can sign in. Use the [disposable deployment smoke guide](disposable-deployment-smoke.md) before connecting real banks.
 
 ## Connect an agent (MCP)
 
@@ -100,6 +111,8 @@ The `code` tool accepts an async JavaScript function that runs in a sandbox with
 The tool description includes the available `finance.*` functions and their arguments.
 
 ## Import transactions
+
+For CSV/OFX statements and verified backup, restore or export commands, see [Data portability](data-portability.md).
 
 Use [the example format](../examples/import.example.json). Supply stable unique transaction IDs, negative amounts for spending, and `amount_orig` and `currency` for foreign-currency transactions. The importer emits idempotent SQL upserts; it does not delete rows or initiate bank operations.
 
@@ -185,12 +198,12 @@ Follow [Bybit EU's API key setup](https://www.bybit.eu/en-EU/learn/bybit-guide/w
 
 The adapter uses the EU API host to read Funding and Unified balances and EUR card purchases/refunds from [funding transaction history](https://bybit-exchange.github.io/docs/v5/asset/fund-history). If the provider cannot grant the required reads without write access, leave this feed disabled. Use IP restrictions only with known stable egress; check your key's expiry and renew it as needed.
 
-Trading 212 and Bybit each support one connection per instance, attributed to the first configured member.
+Trading 212 and Bybit support one connection per member; the original feed flags retain their legacy primary-member behavior. See [per-member secret bindings](reporting-and-connections.md#personal-connections).
 
 Optional signed adapters require an operator-owned public key and expiry (`dotAdapter`, off by default). Existing installations can use `secretNames` and `secretsStoreName` to map secret bindings. [Build the Android client](../android/README.md) and generate its App Links association for your own hostname and signing certificate.
 
 ## Update safely
 
-Pin a reviewed source commit. Preserve `members.local.toml`, the ignored instance files, `rules.local/`, `instance-assets.local/`, secrets, and database. Back up D1 before applying new migrations. Reinstall dependencies with `bun install --frozen-lockfile`, run `bun run setup` (preserves existing files), run `bun run db:migrate` with your configured account, and redeploy.
+Follow the [upgrade and rollback guide](upgrading.md). Pin a reviewed source commit. Preserve `members.local.toml`, the ignored instance files, `rules.local/`, `instance-assets.local/`, secrets, and database. Back up D1 before applying new migrations. Reinstall dependencies with `bun install --frozen-lockfile`, run `bun run setup` (preserves existing files), run `bun run db:migrate` with your configured account, and redeploy.
 
 Verify remote deployment and live bank enrollment against your own isolated instance. Local tests do not verify your DNS or credentials.
