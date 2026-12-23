@@ -31,16 +31,18 @@ An empty `members = []` preserves older `member-ids.local.ts` and `member-labels
 
 ## 2. Protect access
 
-Set up [Access for SaaS OIDC](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/saas-apps/) with your identity provider, limited to your household. Register `https://YOUR_HOST/auth/callback`.
+In Cloudflare Zero Trust, configure an identity provider, then go to **Access controls > Applications > Create new application > SaaS**. Create a generic [OIDC application](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/saas-apps/generic-oidc-saas/) with callback `https://YOUR_HOST/auth/callback` and scopes `openid email`. Add an Allow policy for your household's email addresses; use the same addresses in `instance.local.json`.
 
-Create these entries in your [Secrets Store](https://developers.cloudflare.com/secrets-store/):
+Copy the generated client ID, client secret and issuer URL from the OIDC application. Use the issuer base URL, not the discovery document URL.
+
+Under your Cloudflare account's [Secrets Store](https://developers.cloudflare.com/secrets-store/integrations/workers/), create the following secrets with Workers access. Use the default store unless `secretsStoreName` specifies another one:
 
 | Secret | Value |
 |---|---|
 | `FINANCE_ACCESS_CLIENT_ID` | OIDC client ID |
 | `FINANCE_ACCESS_CLIENT_SECRET` | OIDC client secret |
 | `FINANCE_ACCESS_ISSUER` | Access OIDC issuer URL |
-| `FINANCE_SESSION_SECRET` | Random secret, at least 32 bytes |
+| `FINANCE_SESSION_SECRET` | Generate locally with `openssl rand -hex 32` |
 
 Keep credentials out of Git. The demo server has no production authentication; never expose it or use it with real data.
 
@@ -53,10 +55,12 @@ CLOUDFLARE_ACCOUNT_ID=YOUR_ACCOUNT_ID bun run db:migrate --list
 CLOUDFLARE_ACCOUNT_ID=YOUR_ACCOUNT_ID bun run db:migrate
 ```
 
-Supply your scoped Cloudflare deployment credential through your secret manager or local environment:
+Create a [Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) in **My Profile > API Tokens > Create Token**. Start with the Edit Cloudflare Workers template and restrict its resources to your deployment account and hostname's zone. Add the permissions required to manage your KV namespaces, D1 database and Secrets Store bindings; see [Alchemy's account/token setup](https://alchemy.run/cloudflare/accounts-and-tokens/). Do not use your Global API Key.
+
+Set `CLOUDFLARE_API_TOKEN` in your local environment or CI secret manager (do not paste it into the command or commit it). `CI=true` tells Alchemy to use these environment credentials instead of interactive login:
 
 ```sh
-CLOUDFLARE_ACCOUNT_ID=YOUR_ACCOUNT_ID FINANCE_CUTOVER_ACTIVE=true bun run deploy:self-host
+CI=true CLOUDFLARE_ACCOUNT_ID=YOUR_ACCOUNT_ID FINANCE_CUTOVER_ACTIVE=true bun run deploy:self-host
 ```
 
 Alchemy attaches the Worker to your custom domain (`ingressMode: custom-domain`). Existing deployments can use `service-binding` ingress and `hostAliases` to retain same-account Pages or Worker routing. The origin has no workers.dev hostname or preview access.
@@ -85,9 +89,54 @@ All integrations are disabled by default. Enable only the accounts you own and h
 | `trading212` | `FINANCE_T212_KEY_ID`, `FINANCE_T212_SECRET` |
 | `bybit` | `FINANCE_BYBIT_API_KEY`, `FINANCE_BYBIT_API_SECRET` |
 
-Enable Banking currently maps EUR OP, Nordea and Revolut accounts. Configure session JSON with keys such as `OP/member1`, `Nordea/member2` and `Revolut/member1`, using the provider's session/account IDs. Enrollment and renewal require the provider's normal authorization flow. Use `OP/<id>`, `Nordea/<id>` or `Revolut/<id>` for additional members. The primary OP account retains its original ID, other member accounts use `op_<id>`. Shared Revolut accounts use `joint` when enabled.
+Create the secrets from the following instructions, set the matching flag(s) in `instance.local.json`, then redeploy and refresh the dashboard. Keep all tokens, keys, bank session details and account identifiers out of Git and shared logs.
 
-For Monobank, `monobankSecrets` maps any configured member ID to a Secrets Store entry name (not the token), e.g. `{ "alex": "FINANCE_MONOBANK_ALEX" }`. The existing two legacy Monobank switches still work. Trading 212 and Bybit each have one connection per instance, attributed to the first member.
+### Enable Banking (OP, Nordea and Revolut)
+
+1. Sign up at [Enable Banking](https://enablebanking.com/sign-in/). In the [Control Panel](https://enablebanking.com/docs/api/control-panel/), create a production application and register `https://YOUR_HOST/bank/callback`. Generate an RSA key and download the private PEM file. Set `FINANCE_ENABLE_BANKING_APP_ID` to the application UUID and `FINANCE_ENABLE_BANKING_KEY` to the complete private key in unencrypted PKCS#8 PEM format (including its BEGIN/END lines). If the key starts with `BEGIN RSA PRIVATE KEY`, convert it locally using `openssl pkcs8 -topk8 -nocrypt -in original.pem -out key-pkcs8.pem`.
+2. For personal use, follow the provider's [restricted account linking](https://enablebanking.com/docs/api/linked-accounts/) process to activate the application for eligible accounts. For accounts beyond those permitted under restricted activation, check the provider's production approval requirements. Each account owner must authorize access.
+3. Follow the [API quick start](https://enablebanking.com/docs/api/quick-start/) or its [official examples](https://github.com/enablebanking/enablebanking-api-samples) in a private local environment. Use the registered app UUID and PEM to sign an RS256 JWT. Find the bank with `GET /aspsps?country=FI`; use the returned bank name, country and maximum consent duration when requesting `POST /auth`. Set the exact registered callback, a random state, `psu_type: "personal"` and an allowed `access.valid_until`. Open the returned authorization URL and complete bank authentication yourself. Verify the callback state matches your original request, then exchange its code with `POST /sessions`. The dashboard's bank callback displays the authorization result; it does **not** exchange the code automatically. Keep the dashboard signed in when using that callback.
+4. Convert the [session response](https://enablebanking.com/docs/api/reference/) to a JSON object stored as `FINANCE_ENABLE_BANKING_SESSIONS`. Use `session_id` for `id`, `access.valid_until` for `valid_until` (UTC ISO timestamp), and each account's `uid`, `account_id.iban` (or `null`) and `currency`. The following is a format example, not a real session:
+
+```json
+{
+  "Nordea/alex": {
+    "id": "SESSION_UUID",
+    "valid_until": "2027-03-01T12:00:00Z",
+    "accounts": [
+      {
+        "uid": "ACCOUNT_UUID",
+        "iban": "REPLACE_WITH_IBAN",
+        "currency": "EUR"
+      }
+    ]
+  }
+}
+```
+
+Use exact keys `OP/<member-id>`, `Nordea/<member-id>` or `Revolut/<member-id>`, matching your configured household IDs. Only EUR accounts are mapped; for each bank/member the first eligible account is used. The primary OP account retains its original ID; other OP accounts use `op_<id>`. Shared Revolut accounts use `joint` when enabled. Repeat the authorization flow and replace the relevant session entry before consent expires; there is no automatic consent renewal.
+
+### Monobank
+
+Sign into the official [personal API portal](https://api.monobank.ua/) and generate a personal API token for each participating member. Leave payment API access disabled. See the [personal API documentation](https://api.monobank.ua/docs/index.html).
+
+For the first two configured members, enable the corresponding legacy flags and create the secrets listed above. Alternatively, `monobankSecrets` maps configured member IDs to Secrets Store entry names (not tokens), e.g. `{ "alex": "FINANCE_MONOBANK_ALEX" }`. Include those members in the deployment roster.
+
+The feed imports the Black UAH card statement and reads supported Black card balances. The sync registers a personal webhook; using the same token with another application may replace its webhook.
+
+### Trading 212
+
+Use a real EUR Invest account (not demo). In Trading 212, open **Settings > API (Beta) > Generate API key** and grant read access to account data and history only. See [Trading 212's key setup](https://helpcentre.trading212.com/hc/en-us/articles/14584770928157-Trading-212-API-key). Do not enable order execution or portfolio modification. Save the generated key to `FINANCE_T212_KEY_ID` and the secret to `FINANCE_T212_SECRET`.
+
+The adapter reads the [account summary](https://docs.trading212.com/api/accounts/getaccountsummary) and [transaction history](https://docs.trading212.com/api/historical-events/transactions); it does not place orders. If restricting by source IP, use a trusted, stable egress IP known to work with your Worker.
+
+### Bybit EU
+
+Follow [Bybit EU's API key setup](https://www.bybit.eu/en-EU/learn/bybit-guide/what-is-api-trading-and-how-to-set-it-up-on-bybit-eu): open **Profile > API > Create New Key**, select a system-generated HMAC key for API transactions and choose **Read-Only**. Allow balance and funding transaction-history reads only. Never grant trading, transfer or withdrawal privileges. Save the API key to `FINANCE_BYBIT_API_KEY` and the secret to `FINANCE_BYBIT_API_SECRET`.
+
+The adapter uses the EU API host to read Funding and Unified balances and EUR card purchases/refunds from [funding transaction history](https://bybit-exchange.github.io/docs/v5/asset/fund-history). If the provider cannot grant the required reads without write access, leave this feed disabled. Use IP restrictions only with known stable egress; check your key's expiry and renew it as needed.
+
+Trading 212 and Bybit each support one connection per instance, attributed to the first configured member.
 
 Optional signed adapters require an operator-owned public key and expiry (`dotAdapter`, off by default). Existing installations can use `secretNames` and `secretsStoreName` to map secret bindings. [Build the Android client](../android/README.md) and generate its App Links association for your own hostname and signing certificate.
 
