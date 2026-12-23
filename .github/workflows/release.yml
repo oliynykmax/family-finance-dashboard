@@ -1,0 +1,60 @@
+name: Release candidate
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Dated changelog version (without v)
+        required: true
+        type: string
+      source_sha:
+        description: Exact reviewed main commit
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require owner and exact main commit for a release candidate
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED_SHA: ${{ inputs.source_sha }}
+          OWNER: ${{ github.repository_owner }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_ACTOR" = "$OWNER"
+          test "$TRIGGERING_ACTOR" = "$OWNER"
+          test "$EXPECTED_SHA" = "$GITHUB_SHA"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tools -p 'test_release.py'
+      - name: Require successful validation of the exact commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          result=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs" -f "head_sha=$GITHUB_SHA" -f event=push -f branch=main --jq '.workflow_runs[0].conclusion')
+          test "$result" = success
+      - name: Rehearse packaging
+        if: github.event_name == 'pull_request'
+        run: python3 tools/release.py --version 0.0.0-rc.0 --rehearsal --output "$RUNNER_TEMP/finance-release"
+      - name: Prepare release files
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: python3 tools/release.py --version "$VERSION" --ref "$GITHUB_SHA" --output "$RUNNER_TEMP/finance-release"
+      - name: Verify file checksums
+        run: (cd "$RUNNER_TEMP/finance-release" && sha256sum --check SHA256SUMS)
+      - name: Upload release candidate for owner review
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: finance-dashboard-release
+          path: ${{ runner.temp }}/finance-release/
+          if-no-files-found: error
+          retention-days: 7
