@@ -1,4 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
+import { MEMBER_IDS, accountFor } from "../app/domain/Identity.ts";
 // The family finance Worker: Cloudflare Access sign-in in front of everything, the app's static files, the raw transactions
 // from D1, and the bank feeds (cron four times a day, on open when the data is older than 15 minutes, and Monobank
 // webhooks as payments happen).
@@ -28,7 +28,7 @@ import { dataBody, dataQueries, merchantProfilesQuery } from "./data.ts";
 import { type MerchantProfile, merchantCandidates, withMerchantProfiles } from "../core/merchant-enrichment.ts";
 import { type MerchantCall, type MerchantLogo, parseMerchantLogo } from "./merchant-enrichment.ts";
 import { paymentLogoAsset } from "./payment-logo-asset.ts";
-import { instance, adapterIdentity } from "./instance.ts";
+import { instance, adapterIdentity, monobankSecretNames, hasBankFeeds } from "./instance.ts";
 import { dotPath, handleDotCall } from "./dot-adapter.ts";
 import { helsinkiMonth, isMonth, parsePlanSave } from "../core/plans.ts";
 // worker/mcp.ts imports cloudflare:workers, which only exists in the Worker, so it is loaded on its first request.
@@ -87,13 +87,14 @@ export default Cloudflare.Worker(
       ebKey: yield* optional(instance.feeds.enableBanking, instance.secretNames.ebKey),
       ebAppId: yield* optional(instance.feeds.enableBanking, instance.secretNames.ebAppId),
       ebSessions: yield* optional(instance.feeds.enableBanking, instance.secretNames.ebSessions),
-      monoMember1: yield* optional(instance.feeds.monobankMember1, instance.secretNames.monoMember1),
-      monoMember2: yield* optional(instance.feeds.monobankMember2, instance.secretNames.monoMember2),
       t212Id: yield* optional(instance.feeds.trading212, instance.secretNames.t212Id),
       t212Secret: yield* optional(instance.feeds.trading212, instance.secretNames.t212Secret),
       bybitId: yield* optional(instance.feeds.bybit, instance.secretNames.bybitId),
       bybitSecret: yield* optional(instance.feeds.bybit, instance.secretNames.bybitSecret),
     };
+    const monoBindings = yield* Effect.forEach(Object.entries(monobankSecretNames()), ([id, name]) =>
+      bind(name).pipe(Effect.map((client) => [id, client] as const)),
+    );
     // Keep the values once read, but never share a read in flight: the runtime cancels a request that waits on
     // another request's I/O ("code had hung"), which hit cold isolates with a burst of logo requests.
     const load = Effect.all({
@@ -105,8 +106,8 @@ export default Cloudflare.Worker(
       }),
       eb: Effect.all({ key: readOptional(bound.ebKey), appId: readOptional(bound.ebAppId) }),
       ebSessions: readOptional(bound.ebSessions, "{}").pipe(Effect.map((s) => JSON.parse(s) as Banks.EbSessions)),
-      mono: Effect.all({ [PRIMARY_ID]: readOptional(bound.monoMember1), [SECONDARY_ID]: readOptional(bound.monoMember2) }).pipe(
-        Effect.map((m) => Object.fromEntries(Object.entries(m).filter(([, token]) => token))),
+      mono: Effect.forEach(monoBindings, ([id, client]) => read(client).pipe(Effect.map((token) => [id, token] as const))).pipe(
+        Effect.map((pairs): Record<string, string> => Object.fromEntries(pairs.filter(([, token]) => token))),
       ),
       t212: Effect.all({ id: readOptional(bound.t212Id), secret: readOptional(bound.t212Secret) }),
     }).pipe(Effect.orDie);
@@ -126,7 +127,13 @@ export default Cloudflare.Worker(
 
     // ---- store ----
 
-    type FeedRow = { feed: string; ok_at: string | null; checked_at: string | null; error: string | null; state: string };
+    type FeedRow = {
+      feed: string;
+      ok_at: string | null;
+      checked_at: string | null;
+      error: string | null;
+      state: string;
+    };
     const feedRows = db
       .prepare("SELECT feed, ok_at, checked_at, error, state FROM feeds")
       .all<FeedRow>()
@@ -134,7 +141,17 @@ export default Cloudflare.Worker(
         Effect.map(
           (r) =>
             new Map(
-              r.results.map((f) => [f.feed, { ...f, state: JSON.parse(f.state) as { rate?: number; hook?: string; accountId?: string } }]),
+              r.results.map((f) => [
+                f.feed,
+                {
+                  ...f,
+                  state: JSON.parse(f.state) as {
+                    rate?: number;
+                    hook?: string;
+                    accountId?: string;
+                  },
+                },
+              ]),
             ),
         ),
       );
@@ -196,7 +213,7 @@ export default Cloudflare.Worker(
     /** Fetch every feed and store what came back; one failing bank only marks its own feed. */
     const refresh = (opts: { psu?: Banks.Psu; origin?: string }) =>
       Effect.gen(function* () {
-        if (env.FINANCE_CUTOVER_ACTIVE !== "true" || !Object.values(instance.feeds).some(Boolean)) return;
+        if (env.FINANCE_CUTOVER_ACTIVE !== "true" || !hasBankFeeds()) return;
         const { access, eb, ebSessions: sessions, mono, t212 } = yield* secrets;
         const feeds = yield* feedRows;
         const since = (feed: string, days: number) => (feeds.get(feed)?.ok_at ? Banks.daysAgo(days) : API_START);
@@ -206,8 +223,7 @@ export default Cloudflare.Worker(
         const rates = yield* Banks.monoRates;
         const rate =
           rates.uahPerEur ??
-          feeds.get(accountFor("monobank", PRIMARY_ID))?.state.rate ??
-          feeds.get(accountFor("monobank", SECONDARY_ID))?.state.rate ??
+          MEMBER_IDS.map((id) => feeds.get(accountFor("monobank", id))?.state.rate).find((rate) => rate !== undefined) ??
           50;
         const at = new Date().toISOString();
         const observe = (feed: string, balance: Effect.Effect<Balances, Banks.BankError, RuntimeContext>) =>
@@ -372,7 +388,7 @@ export default Cloudflare.Worker(
 
     const refreshIfStale = (req: Request) =>
       Effect.gen(function* () {
-        if (!Object.values(instance.feeds).some(Boolean)) return json(`{"refreshed":false}`);
+        if (!hasBankFeeds()) return json(`{"refreshed":false}`);
         const feeds = yield* feedRows;
         const checked = [...feeds.values()].map((f) => Date.parse(f.checked_at ?? "") || 0);
         const { ebSessions: sessions } = yield* secrets;
@@ -398,7 +414,7 @@ export default Cloudflare.Worker(
     const monoHook = (req: Request, who: string, key: string) =>
       Effect.gen(function* () {
         const { access, mono } = yield* secrets;
-        if (!(who in mono) || key !== (yield* Auth.derivedKey(access.sessionSecret, `mono:${who}`)))
+        if (!Object.hasOwn(mono, who) || key !== (yield* Auth.derivedKey(access.sessionSecret, `mono:${who}`)))
           return new Response("not found", { status: 404 });
         if (req.method !== "POST") return new Response("ok"); // Monobank checks the URL with a GET first
         const body = (yield* Effect.promise(() => req.json())) as {

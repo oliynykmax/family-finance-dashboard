@@ -1,3 +1,7 @@
-// Display labels only; never import server configuration or credentials here.
-import labels from "../../member-labels.local.json";
-export const memberLabels: Readonly<Record<"member1" | "member2" | "joint", string>> = labels;
+import { PRIMARY_ID, SECONDARY_ID, OWNER_IDS, labelFor } from "./Identity.ts";
+export const memberLabels = {
+  member1: labelFor(PRIMARY_ID),
+  member2: labelFor(SECONDARY_ID),
+  joint: labelFor("joint"),
+};
+export const ownerLabels: Readonly<Record<string, string>> = Object.fromEntries(OWNER_IDS.map((id) => [id, labelFor(id)]));

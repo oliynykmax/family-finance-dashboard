@@ -1,4 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../domain/Identity.ts";
+import { PRIMARY_ID, OWNER_IDS, MEMBER_IDS, household, accountFor } from "../domain/Identity.ts";
 import { createMemo, For, Show } from "solid-js";
 import type { Owner } from "#domain/contracts.ts";
 import { amount, amountOf, type Amount, dateFormat } from "#domain/format.ts";
@@ -15,15 +15,10 @@ import { PageFrame, type PageProps, whileShown } from "./frame.tsx";
 // Whose each bank feed is, in the order they're listed. The bank name and logo come from the statement accounts.
 const FEEDS: Readonly<Record<string, Owner>> = {
   op: PRIMARY_ID,
-  [accountFor("nordea", PRIMARY_ID)]: PRIMARY_ID,
-  [accountFor("revolut", PRIMARY_ID)]: PRIMARY_ID,
-  [accountFor("monobank", PRIMARY_ID)]: PRIMARY_ID,
   t212: PRIMARY_ID,
   bybit: PRIMARY_ID,
-  [accountFor("nordea", SECONDARY_ID)]: SECONDARY_ID,
-  [accountFor("revolut", SECONDARY_ID)]: SECONDARY_ID,
-  [accountFor("monobank", SECONDARY_ID)]: SECONDARY_ID,
-  revolut_joint: "joint",
+  ...Object.fromEntries(MEMBER_IDS.flatMap((id) => ["nordea", "revolut", "monobank", "op"].map((p) => [accountFor(p, id), id]))),
+  ...(household.joint ? { revolut_joint: "joint" } : {}),
 };
 const ORDER = Object.keys(FEEDS);
 function describe(row: Balance) {
@@ -86,7 +81,10 @@ function inCurrency(value: number, currency: string): Amount {
   return amountOf((value < 0 ? "−" : "") + format.format(Math.abs(value)), value);
 }
 
-type Group = { readonly owner: Owner | null; readonly rows: ReadonlyArray<Balance> };
+type Group = {
+  readonly owner: Owner | null;
+  readonly rows: ReadonlyArray<Balance>;
+};
 
 // Member A, Member B, the joint account, then any feed the dashboard doesn't know yet. Each in the order FEEDS lists them,
 // euros first within one feed.
@@ -100,7 +98,7 @@ function groupsOf(accounts: ReadonlyArray<Balance>): ReadonlyArray<Group> {
       a.currency.localeCompare(b.currency) ||
       (a.part ?? "").localeCompare(b.part ?? ""),
   );
-  const owners: ReadonlyArray<Owner | null> = [PRIMARY_ID, SECONDARY_ID, "joint", null];
+  const owners: ReadonlyArray<Owner | null> = [...OWNER_IDS, null];
   return owners
     .map((owner) => ({ owner, rows: sorted.filter((row) => (FEEDS[row.feed] ?? null) === owner) }))
     .filter((group) => group.rows.length > 0);

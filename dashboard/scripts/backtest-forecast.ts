@@ -1,4 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID } from "../app/domain/Identity.ts";
+import { MEMBER_IDS } from "../app/domain/Identity.ts";
 // bun scripts/backtest-forecast.ts [categorized JSON] from dashboard/. Defaults to pipeline.export's parity file.
 // Use complete calendar months after a three-month warm-up. Omit the latest month, which may be partial.
 // Replay transaction dates with today's categories. Historical feed snapshots aren't available, so assume
@@ -19,7 +19,7 @@ const median = (xs: number[]) => {
 };
 const spending = (xs: Transaction[]) => xs.reduce((sum, t) => sum - t.amount, 0);
 const summaries = [];
-for (const member of ["all", PRIMARY_ID, SECONDARY_ID] as const) {
+for (const member of ["all", ...MEMBER_IDS] as const) {
   let n = 0,
     absolute = 0,
     baseline = 0,

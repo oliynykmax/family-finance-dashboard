@@ -10,7 +10,7 @@ export function merchantKey({ account, kind, counterparty }: { account: string; 
   const card = counterparty.trim().match(/^\d{4,6}\*+(\d{4})$/);
   if (card) return `card ${card[1]}`; // Monobank card-to-card transfer, known only by the card's last digits
   let s = counterparty;
-  if (account === "op" && kind === "CARD PAYMENT") s = s.replace(/\s+[A-Z]{3,}$/, ""); // trailing city
+  if ((account === "op" || account.startsWith("op_")) && kind === "CARD PAYMENT") s = s.replace(/\s+[A-Z]{3,}$/, ""); // trailing city
   s = s.replace(/[‐-―−]/g, "-").toLowerCase(); // typographic dashes are the same hyphen
   s = s.replace(PROCESSOR, "");
   s = s.replace(/\*[a-z0-9]{6,}/g, "");

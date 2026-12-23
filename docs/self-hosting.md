@@ -13,7 +13,19 @@ bun run setup
 
 Create a D1 database and two KV namespaces (OAuth grants and optional Android release assets). In `instance.local.json`, enter their IDs, your account ID, worker name, hostname, allowed emails and start date. Example values cannot deploy.
 
-Use `member-labels.local.json` to name the members. For an existing database, preserve its member IDs in `member-ids.local.ts`; changing IDs would break ownership associations.
+Configure the household in `dashboard/members.local.toml` (created by setup):
+
+```toml
+joint = false
+
+[[members]]
+id = "alex"
+label = "Alex"
+```
+
+Add more `[[members]]` blocks for any household size. `joint` defaults to enabled with multiple members; set it explicitly to override. `jointLabel` optionally changes the shared account label. Keep IDs stable and in the same order after importing transactions or connecting banks (the first two retain legacy provider roles). Names can change. Adding members requires a rebuild/redeploy; removing an ID with existing transactions is rejected. A single member without a joint account has no people filter.
+
+An empty `members = []` preserves older `member-ids.local.ts` and `member-labels.local.json` profiles, including stored account IDs. The roster includes display names only; set all authorized sign-in addresses separately in `instance.local.json`. Everyone authorized for an instance sees the same household ledger; this is not multi-tenant isolation.
 
 ## 2. Protect access
 
@@ -70,12 +82,14 @@ All integrations are disabled by default. Enable only the accounts you own and h
 | `trading212` | `FINANCE_T212_KEY_ID`, `FINANCE_T212_SECRET` |
 | `bybit` | `FINANCE_BYBIT_API_KEY`, `FINANCE_BYBIT_API_SECRET` |
 
-Enable Banking currently maps EUR OP, Nordea and Revolut accounts. Configure session JSON with keys such as `OP/member1`, `Nordea/member2` and `Revolut/member1`, using the provider's session/account IDs. Enrollment and renewal require the provider's normal authorization flow.
+Enable Banking currently maps EUR OP, Nordea and Revolut accounts. Configure session JSON with keys such as `OP/member1`, `Nordea/member2` and `Revolut/member1`, using the provider's session/account IDs. Enrollment and renewal require the provider's normal authorization flow. Use `OP/<id>`, `Nordea/<id>` or `Revolut/<id>` for additional members. The primary OP account retains its original ID, other member accounts use `op_<id>`. Shared Revolut accounts use `joint` when enabled.
+
+For Monobank, `monobankSecrets` maps any configured member ID to a Secrets Store entry name (not the token), e.g. `{ "alex": "FINANCE_MONOBANK_ALEX" }`. The existing two legacy Monobank switches still work. Trading 212 and Bybit each have one connection per instance, attributed to the first member.
 
 Optional signed adapters require an operator-owned public key and expiry (`dotAdapter`, off by default). Existing installations can use `secretNames` and `secretsStoreName` to map secret bindings and add `instance-assets.local/.well-known/assetlinks.json` for Android.
 
 ## Update safely
 
-Pin a reviewed source commit. Preserve the ignored instance files, `rules.local/`, `instance-assets.local/`, secrets, and database. Back up D1 before applying new migrations. Reinstall dependencies with `bun install --frozen-lockfile`, run `bun run setup` (preserves existing files), apply migrations to the same database, and redeploy.
+Pin a reviewed source commit. Preserve `members.local.toml`, the ignored instance files, `rules.local/`, `instance-assets.local/`, secrets, and database. Back up D1 before applying new migrations. Reinstall dependencies with `bun install --frozen-lockfile`, run `bun run setup` (preserves existing files), apply migrations to the same database, and redeploy.
 
 Verify remote deployment and live bank enrollment against your own isolated instance. Local tests do not verify your DNS or credentials.

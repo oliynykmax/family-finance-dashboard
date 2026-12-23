@@ -1,3 +1,4 @@
+import { MEMBER_IDS, OWNER_IDS, labelFor } from "../app/domain/Identity.ts";
 import { chromium } from "playwright-core";
 const port = "5197";
 const origin = `http://127.0.0.1:${port}`;
@@ -29,6 +30,15 @@ try {
   await page.goto(origin + "/");
   await page.getByRole("heading", { name: "Analytics", exact: true }).waitFor();
   await page.getByText("Spending by category", { exact: true }).waitFor();
+  if (OWNER_IDS.length === 1 && (await page.locator("#filters").isVisible()))
+    throw new Error("Solo mode shows a redundant people selector");
+  if (MEMBER_IDS.length > 2) {
+    const who = page.getByRole("combobox", { name: "People", exact: true });
+    const last = MEMBER_IDS.at(-1)!;
+    await who.selectOption(last);
+    await page.locator(".analytics-summary").getByText(labelFor(last), { exact: true }).waitFor({ state: "visible" });
+    await who.selectOption("all");
+  }
   await page.getByRole("link", { name: "Planning", exact: true }).click();
   await page.getByRole("button", { name: "+ Plan for Groceries", exact: true }).click();
   await page.getByRole("textbox", { name: "Groceries plan in euros" }).fill("450");
@@ -42,6 +52,27 @@ try {
   await lidl.waitFor({ state: "visible" });
   await page.waitForFunction(() => Array.from(document.querySelectorAll<HTMLImageElement>('img.payment-merchant-mark[src="/logos/lidl.fi.png"]')).some((img) => img.complete && img.naturalWidth > 0));
   await page.locator(".cicon svg.material-payment-icon").first().waitFor({ state: "visible" });
+  if (OWNER_IDS.length === 1 && (await page.getByRole("combobox", { name: "Who", exact: true }).count()))
+    throw new Error("Solo mode has a payment-owner filter");
+  if (MEMBER_IDS.length > 2) {
+    const last = MEMBER_IDS.at(-1)!;
+    const who = page.getByRole("combobox", { name: "Who", exact: true });
+    await who.selectOption(last);
+    const payment = page.getByRole("button", { name: new RegExp(labelFor(last)) }).first();
+    await payment.waitFor({ state: "visible" });
+    await who.selectOption("all");
+    await page.goto(origin + "/year");
+    await page.getByRole("heading", { name: "Yearly report" }).waitFor();
+    await page.getByText("Spending and transfers by person", { exact: true }).click();
+    await page.locator('#butterfly svg[aria-label="Spending per category by household member"]').waitFor();
+  }
+  await page.getByRole("link", { name: "Net worth", exact: true }).click();
+  await page.getByRole("heading", { name: "Net worth", exact: true }).waitFor();
+  if (MEMBER_IDS.length > 2)
+    await page
+      .locator(".networth-accounts .phead")
+      .getByText(labelFor(MEMBER_IDS.at(-1)!), { exact: true })
+      .waitFor({ state: "visible" });
   for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Toggle theme" }).click();
   if (await page.locator(".classic-payment-icon").count()) throw new Error("Classic payment icons rendered");
   if (await page.locator("html[data-payment-icons]").count()) throw new Error("Legacy theme icon toggle still active");

@@ -1,5 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID, ownerStyleKey } from "../../domain/Identity.ts";
-import { memberLabels } from "#domain/MemberLabels.ts";
+import { OWNER_IDS, ownerColor, ownerInk, isOwner, labelFor } from "../../domain/Identity.ts";
 import type { JSX } from "@solidjs/web";
 import { type Accessor, createEffect, createMemo, createSignal, flush, For, Show } from "solid-js";
 import { GROUPS, groupOf } from "#domain/categories.ts";
@@ -83,7 +82,7 @@ function chipOptions(data: Data) {
     list.push([id, account.label]);
     owners.set(account.owner, list);
   }
-  const accounts: Options = [...owners].map(([owner, list]) => [MEMBERS[owner as keyof typeof MEMBERS] || owner, list]);
+  const accounts: Options = [...owners].map(([owner, list]) => [MEMBERS[owner] || owner, list]);
   const time: Options = [
     [
       null,
@@ -104,15 +103,7 @@ function chipOptions(data: Data) {
   return { categories, accounts, time, types };
 }
 
-const WHO: Options = [
-  [
-    null,
-    [
-      [PRIMARY_ID, memberLabels.member1],
-      [SECONDARY_ID, memberLabels.member2],
-    ],
-  ],
-];
+const WHO: Options = [[null, OWNER_IDS.map((id) => [id, labelFor(id)] as const)]];
 const TYPE: Options = [
   [
     null,
@@ -176,7 +167,7 @@ const PAGE = 40;
 
 interface Filters {
   readonly search: string;
-  readonly member: "all" | typeof PRIMARY_ID | typeof SECONDARY_ID;
+  readonly member: Member;
   readonly time: string;
   readonly type: string;
   readonly category: string;
@@ -263,7 +254,7 @@ function shownDays(days: ReadonlyArray<readonly [string, ReadonlyArray<Transacti
 }
 
 const Badge = (props: { readonly owner: Transaction["owner"] }) => (
-  <span class="badge" style={`--c: var(--${ownerStyleKey(props.owner)}); --c-ink: var(--${ownerStyleKey(props.owner)}-ink);`}>
+  <span class="badge" style={`--c: ${ownerColor(props.owner)}; --c-ink: ${ownerInk(props.owner)};`}>
     {(MEMBERS[props.owner] || "?")[0]}
   </span>
 );
@@ -509,14 +500,16 @@ export function PaymentsPage(props: PageProps) {
           <Show when={filters()}>
             {(f) => (
               <>
-                <FilterChip
-                  name="Who"
-                  icon="family"
-                  all="Everyone"
-                  options={WHO}
-                  value={f().member}
-                  changed={(value) => app.pickMember(value === PRIMARY_ID || value === SECONDARY_ID ? value : "all")}
-                />
+                <Show when={OWNER_IDS.length > 1}>
+                  <FilterChip
+                    name="Who"
+                    icon="family"
+                    all="Everyone"
+                    options={WHO}
+                    value={f().member}
+                    changed={(value) => app.pickMember(isOwner(value) ? value : "all")}
+                  />
+                </Show>
                 <FilterChip
                   name="Time"
                   icon="calendar"

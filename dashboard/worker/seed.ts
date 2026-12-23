@@ -1,4 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID } from "../app/domain/Identity.ts";
+import { OWNER_IDS } from "../app/domain/Identity.ts";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { merchantKey } from "../core/merchant.ts";
@@ -18,7 +18,7 @@ export const importRow = z.strictObject({
   id: z.string().regex(/^[a-zA-Z0-9._:-]{1,160}$/),
   date,
   account: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
-  owner: z.enum([PRIMARY_ID, SECONDARY_ID, "joint"]),
+  owner: z.enum(OWNER_IDS),
   amount: z.number().finite(),
   counterparty: noControl,
   kind: z.string().max(80).optional(),

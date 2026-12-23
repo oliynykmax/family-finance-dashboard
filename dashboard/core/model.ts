@@ -1,5 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
-import { memberLabels } from "../app/domain/MemberLabels.ts";
+import { PRIMARY_ID, SECONDARY_ID, MEMBER_IDS, OWNER_IDS, isOwner, household, labelFor, accountFor } from "../app/domain/Identity.ts";
 // Turns raw transactions (statement history and live bank rows) into what the dashboard shows: a category, flow,
 // brand and map place for every row, plus subscriptions and account coverage. A port of pipeline/build.py and
 // pipeline/places.py; `bun test` checks it against the Python build on the statement history.
@@ -32,7 +31,13 @@ type Row = Mutable<RawRow> & {
   transferFrom?: string;
 };
 type Merchants = Rules["merchants"];
-type Category = { category: string; confidence?: string; income_category?: string; note?: string; via?: string };
+type Category = {
+  category: string;
+  confidence?: string;
+  income_category?: string;
+  note?: string;
+  via?: string;
+};
 type Suggestions = Record<string, { category: string; note?: string }>;
 type EditRow = typeof Edit.Type;
 type DeletionRow = typeof Deletion.Type;
@@ -81,20 +86,45 @@ const FAMILY: ReadonlyArray<readonly [RegExp, string]> = [
   [/^fxflat bank$|^trading eu gmbh|^adyen|^jp morgan bank deposit$/, "t212"],
 ];
 
-export const ACCOUNTS: Readonly<Record<string, readonly [string, string, string, string]>> = {
-  // key: [label, bank, kind, logo domain]; also the order accounts are listed in
-  [accountFor("revolut", PRIMARY_ID)]: [`Revolut (${memberLabels.member1})`, "Revolut", "Personal account", "revolut.com"],
-  op: ["OP current account", "OP", "Current account", "op.fi"],
-  bybit: ["Bybit EU", "Bybit EU", "Exchange", "bybit.eu"],
-  t212: ["Trading 212 card", "Trading 212", "Card", "trading212.com"],
-  [accountFor("monobank", PRIMARY_ID)]: [`Monobank (${memberLabels.member1}, UAH)`, "Monobank", "Card in UAH", "monobank.ua"],
-  [accountFor("revolut", SECONDARY_ID)]: [`Revolut (${memberLabels.member2})`, "Revolut", "Personal account", "revolut.com"],
-  [accountFor("nordea", PRIMARY_ID)]: [`Nordea (${memberLabels.member1})`, "Nordea", "Current account", "nordea.fi"],
-  [accountFor("nordea", SECONDARY_ID)]: [`Nordea (${memberLabels.member2})`, "Nordea", "Current account", "nordea.fi"],
-  [accountFor("monobank", SECONDARY_ID)]: [`Monobank (${memberLabels.member2}, UAH)`, "Monobank", "Card in UAH", "monobank.ua"],
-  revolut_joint: ["Revolut joint", "Revolut", "Joint account", "revolut.com"],
-  cash: ["Cash", "Cash", "Cash", ""],
-};
+type AccountMetadata = readonly [string, string, string, string];
+function accountCatalog(): Readonly<Record<string, AccountMetadata>> {
+  const accounts: Record<string, AccountMetadata> = {};
+  const revolut = (id: string) => {
+    accounts[accountFor("revolut", id)] = [`Revolut (${labelFor(id)})`, "Revolut", "Personal account", "revolut.com"];
+  };
+  const monobank = (id: string) => {
+    accounts[accountFor("monobank", id)] = [`Monobank (${labelFor(id)}, UAH)`, "Monobank", "Card in UAH", "monobank.ua"];
+  };
+  const nordea = (id: string) => {
+    accounts[accountFor("nordea", id)] = [`Nordea (${labelFor(id)})`, "Nordea", "Current account", "nordea.fi"];
+  };
+  const op = (id: string) => {
+    accounts[accountFor("op", id)] = [`OP (${labelFor(id)})`, "OP", "Current account", "op.fi"];
+  };
+  // Retain original account keys and order for existing installations.
+  revolut(PRIMARY_ID);
+  accounts.op = ["OP current account", "OP", "Current account", "op.fi"];
+  accounts.bybit = ["Bybit EU", "Bybit EU", "Exchange", "bybit.eu"];
+  accounts.t212 = ["Trading 212 card", "Trading 212", "Card", "trading212.com"];
+  monobank(PRIMARY_ID);
+  if (SECONDARY_ID) revolut(SECONDARY_ID);
+  nordea(PRIMARY_ID);
+  if (SECONDARY_ID) {
+    nordea(SECONDARY_ID);
+    monobank(SECONDARY_ID);
+    op(SECONDARY_ID);
+  }
+  for (const id of MEMBER_IDS.slice(2)) {
+    revolut(id);
+    monobank(id);
+    nordea(id);
+    op(id);
+  }
+  if (household.joint) accounts.revolut_joint = ["Revolut joint", "Revolut", "Joint account", "revolut.com"];
+  accounts.cash = ["Cash", "Cash", "Cash", ""];
+  return accounts;
+}
+export const ACCOUNTS = accountCatalog();
 
 const GAPS: string[] = [];
 
@@ -127,21 +157,16 @@ export function familyPeer(
   patterns: ReadonlyArray<{ pattern: string; peer: string }> = [],
 ): string | null {
   const alias = Object.hasOwn(aliases, row.merchant) ? aliases[row.merchant] : undefined;
-  if (alias && [PRIMARY_ID, SECONDARY_ID, "joint", "self", "cash"].includes(alias)) return alias;
+  if (alias && [...OWNER_IDS, "self", "cash"].includes(alias)) return alias;
   for (const entry of patterns.slice(0, 100)) {
-    if (
-      ![PRIMARY_ID, SECONDARY_ID, "joint", "self", "cash"].includes(entry.peer) ||
-      entry.pattern.length > 300 ||
-      row.merchant.length > 300
-    )
-      continue;
+    if (![...OWNER_IDS, "self", "cash"].includes(entry.peer) || entry.pattern.length > 300 || row.merchant.length > 300) continue;
     try {
       if (new RegExp(entry.pattern).test(row.merchant)) return entry.peer;
     } catch {
       /* Invalid local rule is ignored. */
     }
   }
-  if (row.account === "op" && row.kind === "CASH DEPOSIT") return "cash";
+  if ((row.account === "op" || row.account.startsWith("op_")) && row.kind === "CASH DEPOSIT") return "cash";
   for (const [pat, peer] of FAMILY) {
     if (pat.test(row.merchant)) {
       if (peer === "t212") return row.account !== "t212" ? PRIMARY_ID : "self";
@@ -168,7 +193,11 @@ function classify(
   merchantName?: string,
   aliases: Readonly<Record<string, string>> = {},
   patterns: ReadonlyArray<{ pattern: string; peer: string }> = [],
-  incomeEvents: ReadonlyArray<{ date: string; accounts: ReadonlyArray<string>; category: string }> = [],
+  incomeEvents: ReadonlyArray<{
+    date: string;
+    accounts: ReadonlyArray<string>;
+    category: string;
+  }> = [],
 ) {
   if (
     row.source === "api" &&
@@ -387,9 +416,9 @@ function isCard(r: Row) {
   const a = r.account;
   return (
     (a === accountFor("revolut", SECONDARY_ID) && r.details.includes("| Card")) ||
-    ((a === accountFor("revolut", PRIMARY_ID) || a === "revolut_joint") && r.kind === "Merchant") ||
-    ((a === "t212" || a === accountFor("nordea", SECONDARY_ID)) && r.kind === "Card purchase") ||
-    (a === "op" && r.kind === "CARD PAYMENT")
+    (a.startsWith("revolut_") && r.kind === "Merchant") ||
+    ((a === "t212" || a.startsWith("nordea_")) && r.kind === "Card purchase") ||
+    ((a === "op" || a.startsWith("op_")) && r.kind === "CARD PAYMENT")
   );
 }
 
@@ -397,8 +426,8 @@ function namedCity(r: Row) {
   const d = r.details;
   let text = "";
   if (r.account === accountFor("revolut", SECONDARY_ID)) text = d.split(" | ").find((s) => s.startsWith("To: ")) ?? "";
-  else if (r.account === accountFor("nordea", SECONDARY_ID)) text = d.split(" | ").at(-1) ?? "";
-  else if (r.account === "op") text = d.split(" | ")[0] ?? "";
+  else if (r.account.startsWith("nordea_")) text = d.split(" | ").at(-1) ?? "";
+  else if (r.account === "op" || r.account.startsWith("op_")) text = d.split(" | ")[0] ?? "";
   const m = [r.brand, r.counterparty, text].join(" ").toLowerCase().match(ALIAS);
   return m ? (CITY_OF_ALIAS[m[1]] ?? "") : "";
 }
@@ -578,8 +607,15 @@ export function buildModel(
     suggestions = {},
     edits = [],
     deleted = [],
-  }: { today?: string; suggestions?: Suggestions; edits?: readonly EditRow[]; deleted?: readonly DeletionRow[] } = {},
+  }: {
+    today?: string;
+    suggestions?: Suggestions;
+    edits?: readonly EditRow[];
+    deleted?: readonly DeletionRow[];
+  } = {},
 ): Model & { aliases: Record<string, string> } {
+  if (raw.some((row) => !isOwner(row.owner)))
+    throw new Error("Ledger has unknown owners; preserve their IDs in the household configuration");
   const problems: string[] = [];
   const { rows: all, aliases } = cutOver(raw, rules.merchants);
   const merchantNames = new Map(edits.filter((e) => e.target.startsWith("name:")).map((e) => [e.target.slice(5), e.category]));
@@ -594,7 +630,11 @@ export function buildModel(
       classify(r, rules.merchants, suggestions, merchantNames.get(r.id), rules.transferAliases, rules.transferPatterns, rules.incomeEvents);
   }
   for (const r of all) {
-    if (r.account === "op" && r.kind === "CASH DEPOSIT") Object.assign(r, { peer: "joint", note: "Cash deposited" });
+    if ((r.account === "op" || r.account.startsWith("op_")) && r.kind === "CASH DEPOSIT")
+      Object.assign(r, {
+        peer: household.joint && r.account === "op" ? "joint" : "cash",
+        note: "Cash deposited",
+      });
   }
   applyRebook(all, rules.rebook, problems);
   all.sort(order);

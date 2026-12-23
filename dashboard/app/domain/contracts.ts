@@ -1,7 +1,7 @@
-import { PRIMARY_ID, SECONDARY_ID } from "./Identity.ts";
+import { OWNER_IDS } from "./Identity.ts";
 import { Schema } from "effect";
 
-export const Owner = Schema.Literals([PRIMARY_ID, SECONDARY_ID, "joint"]);
+export const Owner = Schema.Literals(OWNER_IDS);
 export type Owner = typeof Owner.Type;
 
 const RawRow = Schema.Struct({
@@ -81,9 +81,21 @@ export const Rules = Schema.Struct({
     Schema.Array(Schema.Struct({ date: Schema.String, accounts: Schema.Array(Schema.String), category: Schema.String })),
   ),
   accounts: Schema.optionalKey(
-    record(Schema.Struct({ label: Schema.String, bank: Schema.String, kind: Schema.String, domain: Schema.String })),
+    record(
+      Schema.Struct({
+        label: Schema.String,
+        bank: Schema.String,
+        kind: Schema.String,
+        domain: Schema.String,
+      }),
+    ),
   ),
-  brands: record(Schema.Struct({ brand: Schema.optionalKey(Schema.String), domain: Schema.optionalKey(Schema.NullOr(Schema.String)) })),
+  brands: record(
+    Schema.Struct({
+      brand: Schema.optionalKey(Schema.String),
+      domain: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    }),
+  ),
   offsets: Schema.Array(Schema.Struct({ note: Schema.String, rows: Schema.Array(match) })),
   rebook: Schema.Array(
     Schema.Struct({

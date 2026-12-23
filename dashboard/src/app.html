@@ -3262,18 +3262,7 @@
             link.querySelector(".sr-only").textContent = (by < 0 ? "Previous month, " : "Next month, ") + text;
           }
         }
-        let member = "all";
-        try {
-          shell.querySelector("#privacy").setAttribute("aria-checked", String(localStorage.getItem("ff-private-mode") === "true"));
-          member = JSON.parse(localStorage.getItem("ff-state") || "{}").member;
-        } catch {}
-        if (!["member1", "member2", "none"].includes(member)) member = "all";
-        const cycle = shell.querySelector(".member-cycle");
-        if (cycle) {
-          const label = { all: "Both", max: "Member A", member2: "Member B", none: "None" }[member];
-          cycle.querySelector("span").textContent = label;
-          cycle.setAttribute("aria-label", `People: ${label}. Change selection`);
-        }
+        try { shell.querySelector("#privacy").setAttribute("aria-checked", String(localStorage.getItem("ff-private-mode") === "true")); } catch {}
         // The app adds its page in one go, so the copy goes before the browser draws both.
         new MutationObserver((changes, observer) => {
           if (!changes.some((change) => [...change.addedNodes].some((node) => node.nodeType === 1 && node.nodeName !== "SCRIPT"))) return;

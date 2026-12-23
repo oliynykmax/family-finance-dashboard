@@ -1,8 +1,14 @@
+import { OWNER_IDS, labelFor } from "../app/domain/Identity.ts";
 import type { Model, Transaction } from "../app/domain/contracts.ts";
 import type { financeFunctions } from "./mcp-code.ts";
 
 type Finance = ReturnType<typeof financeFunctions>;
-type Payment = Partial<Transaction> & { id: string; unresolved?: boolean; deletedAt?: string; pair?: [string, string, number] };
+type Payment = Partial<Transaction> & {
+  id: string;
+  unresolved?: boolean;
+  deletedAt?: string;
+  pair?: [string, string, number];
+};
 export type PaymentsFilter = {
   search: string;
   type: string;
@@ -372,6 +378,7 @@ export async function snapshot(finance: Pick<Finance, "plan" | "transactions" | 
       t.flow,
     ]);
   return {
+    members: OWNER_IDS.map((id) => ({ id, label: labelFor(id) })),
     month: p.month,
     income,
     plan: p.total,

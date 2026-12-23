@@ -1,3 +1,4 @@
+import { PRIMARY_ID, household, isOwner } from "../app/domain/Identity.ts";
 // Reads the banks. Each fetcher returns raw rows in the statement shape (core/feeds.ts) for one feed; the Worker
 // stores them and the browser categorizes them.
 import * as Effect from "effect/Effect";
@@ -76,6 +77,7 @@ export function ebAccounts(sessions: EbSessions) {
   const revolutOwners = new Map<string, Set<string>>();
   for (const [key, session] of Object.entries(sessions)) {
     const [bank, owner] = key.split("/") as [string, string];
+    if (!isOwner(owner)) throw new Error("Bank session references an unknown household owner");
     if (bank !== "Revolut") continue;
     for (const account of session.accounts) {
       if (account.currency !== "EUR" || !account.iban) continue;
@@ -86,7 +88,15 @@ export function ebAccounts(sessions: EbSessions) {
   }
   const out = new Map<
     string,
-    { account: string; owner: string; uid: string; iban: string; pockets: ReadonlyArray<string>; session: string; validUntil: string }
+    {
+      account: string;
+      owner: string;
+      uid: string;
+      iban: string;
+      pockets: ReadonlyArray<string>;
+      session: string;
+      validUntil: string;
+    }
   >();
   for (const [key, s] of Object.entries(sessions)) {
     const [bank, who] = key.split("/") as [string, string];
@@ -96,7 +106,17 @@ export function ebAccounts(sessions: EbSessions) {
     for (const a of s.accounts) {
       if (a.currency !== "EUR" || !a.iban) continue;
       const joint = bank === "Revolut" && (revolutOwners.get(a.iban)?.size ?? 0) > 1;
-      const account = bank === "OP" ? "op" : bank === "Nordea" ? `nordea_${who}` : joint ? "revolut_joint" : `revolut_${who}`;
+      if (joint && !household.joint) throw new Error("Shared bank account requires joint ownership to be enabled");
+      const account =
+        bank === "OP"
+          ? who === PRIMARY_ID
+            ? "op"
+            : `op_${who}`
+          : bank === "Nordea"
+            ? `nordea_${who}`
+            : joint
+              ? "revolut_joint"
+              : `revolut_${who}`;
       if (!out.has(account))
         out.set(account, {
           account,
@@ -198,11 +218,10 @@ export const enableBanking = (
     let ck: string | null = null;
     do {
       const q: string = `date_from=${from}${ck ? `&continuation_key=${encodeURIComponent(ck)}` : ""}`;
-      const page = yield* getJson<{ transactions: EbTransaction[]; continuation_key: string | null }>(
-        acct.account,
-        `https://api.enablebanking.com/accounts/${acct.uid}/transactions?${q}`,
-        { headers },
-      );
+      const page = yield* getJson<{
+        transactions: EbTransaction[];
+        continuation_key: string | null;
+      }>(acct.account, `https://api.enablebanking.com/accounts/${acct.uid}/transactions?${q}`, { headers });
       for (const t of page.transactions) {
         const row = fromEnableBanking(acct.account, acct.owner, t);
         if (t.entry_reference) {

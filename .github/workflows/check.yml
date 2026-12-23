@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [default, existing-instance]
+        profile: [default, existing-instance, solo, larger-household]
     defaults:
       run:
         working-directory: dashboard
@@ -26,9 +26,18 @@ jobs:
       - if: matrix.profile == 'existing-instance'
         run: |
           printf 'export const PRIMARY_ID = "legacy_first" as const;\nexport const SECONDARY_ID = "legacy_second" as const;\n' > member-ids.local.ts
+      - if: matrix.profile == 'solo'
+        run: |
+          printf 'joint = false\n[[members]]\nid = "alex"\nlabel = "Alex"\n' > members.local.toml
+      - if: matrix.profile == 'larger-household'
+        run: |
+          printf 'joint = true\n[[members]]\nid = "alex"\nlabel = "Alex"\n[[members]]\nid = "blair"\nlabel = "Blair"\n[[members]]\nid = "casey"\nlabel = "Casey"\n[[members]]\nid = "devon"\nlabel = "Devon"\n' > members.local.toml
       - run: bun run check
       - run: bun run lint
-      - run: bun test
+      - if: matrix.profile == 'default' || matrix.profile == 'existing-instance'
+        run: bun test
+      - run: bun scripts/household-check.ts
+      - run: bun worker/household-check.ts
       - run: bun run build
       - run: bunx playwright-core install --with-deps chromium
       - run: bun run test:smoke

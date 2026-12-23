@@ -27,7 +27,7 @@ Open <http://127.0.0.1:5173>. The demo uses fictional data and resets on exit.
 
 [Deploy on Cloudflare](docs/self-hosting.md) using your own Workers, D1, KV and Access account.
 
-The current edition supports two household members, a joint account and EUR reporting with Finnish-local dates. The native Android client is not included.
+Configure a solo or multi-member household in TOML, with an optional joint account. Reporting uses EUR and Finnish-local dates. The native Android client is not included.
 
 [Configure merchant rules](docs/merchant-rules.md) · [Development checks](docs/development.md)
 

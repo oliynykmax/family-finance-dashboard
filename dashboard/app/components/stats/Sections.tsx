@@ -1,4 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID, ownerStyleKey } from "../../domain/Identity.ts";
+import { PRIMARY_ID, SECONDARY_ID, MEMBER_IDS, OWNER_IDS, ownerColor, labelFor } from "../../domain/Identity.ts";
 import { memberLabels } from "#domain/MemberLabels.ts";
 // The sections Yearly stats and the month page share, with the ids, classes and markup app.html had.
 import { type Accessor, createMemo, createSignal, For, Show } from "solid-js";
@@ -85,11 +85,9 @@ export const Legend = (props: { readonly items: ReadonlyArray<readonly [string, 
   </div>
 );
 
-export const WHO_LEGEND = {
-  [PRIMARY_ID]: ["var(--member1)", memberLabels.member1],
-  [SECONDARY_ID]: ["var(--member2)", memberLabels.member2],
-  joint: ["var(--joint)", "Joint account"],
-} as const;
+export const WHO_LEGEND: Readonly<Record<string, readonly [string, string]>> = Object.fromEntries(
+  OWNER_IDS.map((id) => [id, [ownerColor(id), id === "joint" ? "Joint account" : labelFor(id)] as const]),
+);
 
 /* ---------- logos ---------- */
 // Every fill token in src/app.html has a matching --x-ink text colour that clears 4.5:1 on it: white on the fills
@@ -355,17 +353,11 @@ export const PairSection = (props: { readonly sel: Selection; readonly scope: Pa
     <section data-views="home month">
       <div class="two">
         <div class="card">
-          {all() ? <h3>Transfers</h3> : <PairSentence sel={props.sel} />}
+          {all() || MEMBER_IDS.length !== 2 ? <h3>Transfers</h3> : <PairSentence sel={props.sel} />}
           <div id="pair" ref={chart(DrawPair, props.scope.shown, args, props.scope.go)} />
         </div>
         <div class="card">
-          <Legend
-            items={[
-              ["var(--member1)", `${memberLabels.member1} paid`],
-              ["var(--member2)", `${memberLabels.member2} paid`],
-              ["var(--joint)", "Joint account"],
-            ]}
-          />
+          <Legend items={Object.values(WHO_LEGEND)} />
           <div id="butterfly" ref={chart(DrawButterfly, props.scope.shown, args, props.scope.go)} />
         </div>
       </div>
@@ -741,14 +733,7 @@ export const IncomeSection = (props: { readonly sel: Selection; readonly scope: 
     <section data-views="home month">
       {props.monthlyCard ? (
         <div class="card" data-views="home" style="margin-bottom:12px">
-          <Legend
-            items={[
-              ["var(--member1)", memberLabels.member1],
-              ["var(--member2)", memberLabels.member2],
-              ["var(--joint)", "Joint"],
-              ["var(--g8)", "Wedding gifts", ";opacity:.35"],
-            ]}
-          />
+          <Legend items={[...Object.values(WHO_LEGEND), ["var(--g8)", "Wedding gifts", ";opacity:.35"]]} />
           <div id="income-monthly" ref={chart(DrawIncomeMonthly, props.scope.shown, args, props.scope.go)} />
         </div>
       ) : null}
@@ -791,7 +776,7 @@ export const AccountsSection = (props: { readonly data: DashboardData; readonly 
               <For each={group()[1]}>
                 {({ bank, domain }) => (
                   <li>
-                    <Logo data={props.data} brand={bank} domain={domain} base={`var(--${ownerStyleKey(group()[0])})`} hidden />
+                    <Logo data={props.data} brand={bank} domain={domain} base={ownerColor(group()[0])} hidden />
                     {bank}
                   </li>
                 )}

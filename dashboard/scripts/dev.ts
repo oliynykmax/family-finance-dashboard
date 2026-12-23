@@ -1,4 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
+import { PRIMARY_ID, SECONDARY_ID, MEMBER_IDS, household, accountFor } from "../app/domain/Identity.ts";
 // Local dashboard on http://localhost:5173 (or PORT) with the statement history (build/history.json) and a pretend API:
 // edits stay in memory and the banks are never called. The page is bundled again on every load.
 import { join } from "node:path";
@@ -13,10 +13,8 @@ const checkedAt = new Date().toISOString();
 const feeds = [
   "op",
   accountFor("revolut", PRIMARY_ID),
-  accountFor("revolut", SECONDARY_ID),
-  accountFor("nordea", SECONDARY_ID),
-  accountFor("monobank", PRIMARY_ID),
-  accountFor("monobank", SECONDARY_ID),
+  ...MEMBER_IDS.slice(1).flatMap((id) => [accountFor("revolut", id), accountFor("nordea", id)]),
+  ...MEMBER_IDS.map((id) => accountFor("monobank", id)),
   "t212",
 ].map((feed) => ({
   feed,
@@ -29,16 +27,94 @@ const hour = 60 * 60 * 1000;
 const ago = (hours: number) => new Date(Date.now() - hours * hour).toISOString();
 const netWorthAccounts = [
   { feed: "op", currency: "EUR", amount: 4210.55, eur: 4210.55, asOf: ago(1) },
-  { feed: accountFor("revolut", PRIMARY_ID), currency: "EUR", amount: 312.4, eur: 312.4, asOf: ago(1) },
-  { feed: accountFor("monobank", PRIMARY_ID), currency: "UAH", amount: 18250.3, eur: 376.12, asOf: ago(1) },
-  { feed: accountFor("monobank", PRIMARY_ID), currency: "USD", amount: 120, eur: 110.5, asOf: ago(1) },
-  { feed: "t212", currency: "EUR", amount: 1563.04, eur: 1563.04, asOf: ago(2), part: "cash" },
-  { feed: "t212", currency: "EUR", amount: 8312.16, eur: 8312.16, asOf: ago(2), part: "investments" },
-  { feed: accountFor("nordea", SECONDARY_ID), currency: "EUR", amount: 2640, eur: 2640, asOf: ago(1) },
-  { feed: accountFor("revolut", SECONDARY_ID), currency: "EUR", amount: -42.18, eur: -42.18, asOf: ago(30) },
-  { feed: accountFor("revolut", SECONDARY_ID), currency: "EUR", amount: 3000, eur: 3000, asOf: ago(30), part: "savings" },
-  { feed: accountFor("monobank", SECONDARY_ID), currency: "UAH", amount: 0, eur: 0, asOf: ago(1) },
-  { feed: "revolut_joint", currency: "EUR", amount: 815, eur: 815, asOf: ago(1) },
+  {
+    feed: accountFor("revolut", PRIMARY_ID),
+    currency: "EUR",
+    amount: 312.4,
+    eur: 312.4,
+    asOf: ago(1),
+  },
+  {
+    feed: accountFor("monobank", PRIMARY_ID),
+    currency: "UAH",
+    amount: 18250.3,
+    eur: 376.12,
+    asOf: ago(1),
+  },
+  {
+    feed: accountFor("monobank", PRIMARY_ID),
+    currency: "USD",
+    amount: 120,
+    eur: 110.5,
+    asOf: ago(1),
+  },
+  {
+    feed: "t212",
+    currency: "EUR",
+    amount: 1563.04,
+    eur: 1563.04,
+    asOf: ago(2),
+    part: "cash",
+  },
+  {
+    feed: "t212",
+    currency: "EUR",
+    amount: 8312.16,
+    eur: 8312.16,
+    asOf: ago(2),
+    part: "investments",
+  },
+  ...(SECONDARY_ID
+    ? [
+        {
+          feed: accountFor("nordea", SECONDARY_ID),
+          currency: "EUR",
+          amount: 2640,
+          eur: 2640,
+          asOf: ago(1),
+        },
+        {
+          feed: accountFor("revolut", SECONDARY_ID),
+          currency: "EUR",
+          amount: -42.18,
+          eur: -42.18,
+          asOf: ago(30),
+        },
+        {
+          feed: accountFor("revolut", SECONDARY_ID),
+          currency: "EUR",
+          amount: 3000,
+          eur: 3000,
+          asOf: ago(30),
+          part: "savings",
+        },
+        {
+          feed: accountFor("monobank", SECONDARY_ID),
+          currency: "UAH",
+          amount: 0,
+          eur: 0,
+          asOf: ago(1),
+        },
+      ]
+    : []),
+  ...(household.joint
+    ? [
+        {
+          feed: "revolut_joint",
+          currency: "EUR",
+          amount: 815,
+          eur: 815,
+          asOf: ago(1),
+        },
+      ]
+    : []),
+  ...MEMBER_IDS.slice(2).map((id, i) => ({
+    feed: accountFor("revolut", id),
+    currency: "EUR",
+    amount: 200 + i * 50,
+    eur: 200 + i * 50,
+    asOf: ago(1),
+  })),
 ];
 const netWorthTotal = netWorthAccounts.reduce((total, row) => total + row.eur, 0);
 const netWorthHistory = Array.from({ length: 24 }, (_, i) => ({
@@ -82,12 +158,42 @@ const server = Bun.serve({
     "/api/refresh": { POST: () => Response.json({ refreshed: false }, noStore) },
     "/api/net-worth": () => Response.json(netWorth, noStore),
     "/api/data": async () => {
-      const demo = (await Bun.file(join(root, "examples/demo-transactions.json")).json()) as Array<{ owner: string; account: string }>;
-      const rows = demo.map((row) => ({
-        ...row,
-        owner: row.owner === "member1" ? PRIMARY_ID : row.owner === "member2" ? SECONDARY_ID : row.owner,
-        account: row.account.replace(/_member1$/, "_" + PRIMARY_ID).replace(/_member2$/, "_" + SECONDARY_ID),
-      }));
+      const demo = (await Bun.file(join(root, "examples/demo-transactions.json")).json()) as Array<{
+        id: string;
+        date: string;
+        owner: string;
+        account: string;
+        amount: number;
+        amount_orig: number;
+      }>;
+      const rows = demo.map((row) => {
+        const owner =
+          row.owner === "member1"
+            ? PRIMARY_ID
+            : row.owner === "member2"
+              ? SECONDARY_ID || PRIMARY_ID
+              : household.joint
+                ? "joint"
+                : PRIMARY_ID;
+        return {
+          ...row,
+          owner,
+          account: row.account.replace(/_(member1|member2|joint)$/, "_" + owner),
+        };
+      });
+      const sample = demo.find((row) => row.account === "revolut_member2" && row.amount < 0);
+      if (sample)
+        for (const [i, id] of MEMBER_IDS.slice(2).entries()) {
+          const amount = -(20 + i * 5);
+          rows.push({
+            ...sample,
+            id: `demo-member-${id}`,
+            owner: id,
+            amount,
+            amount_orig: amount,
+            account: accountFor("revolut", id),
+          });
+        }
       return Response.json(
         { rows, feeds, checkedAt, edits: [...edits.values()], deleted: [...deleted.values()], merchantLogos: [...logos.values()] },
         noStore,
@@ -95,7 +201,10 @@ const server = Bun.serve({
     },
     "/api/edits": {
       POST: async (req) => {
-        const { changes, logo } = (await req.json()) as { changes: Array<{ target: string; category: string | null }>; logo?: unknown };
+        const { changes, logo } = (await req.json()) as {
+          changes: Array<{ target: string; category: string | null }>;
+          logo?: unknown;
+        };
         const parsed = parseMerchantLogo(logo);
         if (logo !== undefined && !parsed) return Response.json({ error: "invalid logo" }, { status: 400 });
         if (parsed) logos.set(parsed.merchant, parsed);

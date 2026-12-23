@@ -198,7 +198,7 @@ test("Nordea pending payments without a reference each keep their own row", asyn
   );
   try {
     const [acct] = ebAccounts({
-      "Nordea/member2": { id: "s", valid_until: "2099-01-01", accounts: [{ uid: "nordea", iban: "OLYA", currency: "EUR" }] },
+      [`Nordea/${SECONDARY_ID}`]: { id: "s", valid_until: "2099-01-01", accounts: [{ uid: "nordea", iban: "OLYA", currency: "EUR" }] },
     });
     const got = await Effect.runPromise(enableBanking({ key, appId: "app" }, acct, "2026-12-01", undefined));
     expect(got.rows.map((r) => [r.amount, r.pending])).toEqual([
