@@ -1,0 +1,8 @@
+[fmt]
+printWidth = 140
+
+[lint]
+typeAware = true
+
+[test]
+preload = ["./scripts/test-wasm.ts"]

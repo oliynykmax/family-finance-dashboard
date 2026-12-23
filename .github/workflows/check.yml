@@ -1,0 +1,25 @@
+name: Validate
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - run: bun install --frozen-lockfile
+      - run: bun run setup
+      - run: bun run check
+      - run: bun run lint
+      - run: bun test
+      - run: bun run build
+      - run: bunx playwright-core install --with-deps chromium
+      - run: bun run test:smoke

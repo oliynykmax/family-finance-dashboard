@@ -1,0 +1,22 @@
+{
+  "example employer": {
+    "category": "Salary",
+    "confidence": "high"
+  },
+  "example grocery": {
+    "category": "Groceries",
+    "confidence": "high"
+  },
+  "example rent": {
+    "category": "Rent & housing",
+    "confidence": "high"
+  },
+  "example cafe": {
+    "category": "Restaurants & cafes",
+    "confidence": "high"
+  },
+  "example transport": {
+    "category": "Transport",
+    "confidence": "high"
+  }
+}

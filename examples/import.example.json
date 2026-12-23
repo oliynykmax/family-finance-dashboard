@@ -1,0 +1,4 @@
+[
+  {"id":"example-salary-001","date":"2026-01-02","account":"bank-a","owner":"member1","amount":2500,"counterparty":"Example employer"},
+  {"id":"example-food-001","date":"2026-01-03","account":"joint-card","owner":"joint","amount":-45.5,"counterparty":"Example grocery"}
+]

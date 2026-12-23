@@ -1,0 +1,54 @@
+{
+  "name": "family-finance-dashboard",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#components/*": "./app/components/*",
+    "#domain/*": "./app/domain/*",
+    "#queries/*": "./app/queries/*"
+  },
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "build": "bun scripts/build.ts",
+    "check": "bun check --no-script && bun check --no-script -p worker",
+    "lint": "bun lint --no-script --max-warnings=0",
+    "fmt": "bun fmt --no-script",
+    "setup": "bun scripts/init.ts",
+    "import:sql": "bun worker/seed.ts",
+    "deploy:self-host": "bun scripts/deploy-self-host.ts",
+    "test:smoke": "bun scripts/smoke.ts"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.4.0",
+    "@effect/sql-d1": "4.1.7",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/schibsted-grotesk": "5.3.1",
+    "@jitl/quickjs-ng-wasmfile-release-sync": "0.32.0",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@solidjs/web": "2.0.4",
+    "d3": "7.9.0",
+    "effect": "4.1.7",
+    "jose": "^6.2.19",
+    "leaflet": "1.9.4",
+    "leaflet.markercluster": "1.5.3",
+    "quickjs-emscripten-core": "0.32.0",
+    "solid-js": "2.0.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@effect/platform-bun": "4.1.7",
+    "@effect/platform-node": "4.1.7",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@types/bun": "^1.4.5",
+    "@types/pngjs": "^6.0.5",
+    "alchemy": "2.0.0-beta.87",
+    "pixelmatch": "7.1.0",
+    "playwright-core": "1.57.0",
+    "pngjs": "7.0.0",
+    "vite": "^8.4.0",
+    "ws": "^8.23.1"
+  },
+  "packageManager": "bun@1.5.0"
+}
