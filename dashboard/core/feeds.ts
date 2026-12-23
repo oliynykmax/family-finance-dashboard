@@ -186,14 +186,15 @@ export function t212Day(item: Pick<T212Item, "type" | "dateTime">): string {
   return new Date(Date.parse(`${day}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
 }
 
-export function fromT212(item: T212Item): FeedRow {
+export function fromT212(item: T212Item, account = "t212", owner = PRIMARY_ID): FeedRow {
+  if (item.currency !== "EUR") throw new Error("Trading 212 transaction must have an EUR amount");
   const [kind, counterparty] = T212[item.type] ?? [item.type, item.type];
   const [hour, minute, second] = helsinkiClock.format(new Date(item.dateTime)).split(":").map(Number);
   return row({
-    id: `t212:${item.reference}`,
+    id: `${account}:${item.reference}`,
     date: t212Day(item),
-    account: "t212",
-    owner: PRIMARY_ID,
+    account,
+    owner,
     amount: round2(item.amount),
     amount_orig: round2(item.amount),
     currency: item.currency,
@@ -204,15 +205,15 @@ export function fromT212(item: T212Item): FeedRow {
   });
 }
 
-export function fromBybitCard(entry: { reference: string; timestamp: number; amount: number }): FeedRow {
+export function fromBybitCard(entry: { reference: string; timestamp: number; amount: number }, account = "bybit", owner = PRIMARY_ID): FeedRow {
   const at = new Date(entry.timestamp * 1000);
   const [hour, minute, second] = helsinkiClock.format(at).split(":").map(Number);
   const amount = round2(entry.amount);
   return row({
-    id: `bybit:funding:${entry.reference}`,
+    id: `${account}:funding:${entry.reference}`,
     date: helsinki.format(at).slice(0, 10),
-    account: "bybit",
-    owner: PRIMARY_ID,
+    account,
+    owner,
     amount,
     amount_orig: amount,
     currency: "EUR",

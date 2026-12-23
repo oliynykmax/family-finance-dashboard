@@ -200,7 +200,7 @@ internal class PaymentDetail(
             numbers.addView(amount)
         }
         val unit = payment.optString("unit")
-        if (!unit.isEmpty() && (unit != "EUR") && !payment.isNull("original")) numbers.addView(
+        if (!unit.isEmpty() && (unit != "EUR" || a.reporting().currency != "EUR") && !payment.isNull("original")) numbers.addView(
             a.text(
                 payment.optString(
                     "original"

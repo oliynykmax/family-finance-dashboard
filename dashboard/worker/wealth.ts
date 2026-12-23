@@ -1,3 +1,4 @@
+import { reporting } from "../core/reporting.ts";
 import type { D1 } from "@alchemy.run/cloudflare";
 import { Effect, Schema } from "effect";
 import { AccountAmount, type Balance, type NetWorth, netWorthTotal } from "../app/domain/NetWorth.ts";
@@ -103,7 +104,7 @@ export function wealthStore(db: D1.QueryDatabaseClient) {
           return;
         if (bankAccounts.some((account) => !fresh.includes(account.account))) return;
         const accounts = accountsOf(rows);
-        const day = new Date(at).toLocaleDateString("sv-SE", { timeZone: "Europe/Helsinki" });
+        const day = new Date(at).toLocaleDateString("sv-SE", { timeZone: reporting.timeZone });
         const scope = scopeOf(accounts);
         const previous = yield* db
           .prepare(
@@ -166,7 +167,7 @@ export function wealthStore(db: D1.QueryDatabaseClient) {
         const available = rows.filter((row) => row.as_of === row.checked_at && row.as_of >= cutoff).length;
         const history = yield* db.prepare(historyQuery).all<NetWorth["history"][number]>();
         const { results: openingCash } = yield* db.prepare(openingCashQuery).all<OpeningCash>();
-        const cash = withOpeningCash(history.results, openingCash, new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Helsinki" }));
+        const cash = withOpeningCash(history.results, openingCash, new Date().toLocaleDateString("sv-SE", { timeZone: reporting.timeZone }));
         const latest = yield* db
           .prepare(
             "SELECT as_of, transit, accounts, estimates FROM wealth_history WHERE accounts IS NOT NULL AND scope = ? ORDER BY as_of DESC LIMIT 1",

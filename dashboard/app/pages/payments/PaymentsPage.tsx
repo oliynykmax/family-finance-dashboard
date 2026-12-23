@@ -1,3 +1,4 @@
+import { reportedValue } from "../../../core/reporting.ts";
 import { OWNER_IDS, ownerColor, ownerInk, isOwner, labelFor } from "../../domain/Identity.ts";
 import type { JSX } from "@solidjs/web";
 import { type Accessor, createEffect, createMemo, createSignal, flush, For, Show } from "solid-js";
@@ -230,6 +231,7 @@ function paymentDays(data: Data, f: Filters, today: string) {
             accountLabel(data, t),
             MEMBERS[t.owner],
             Math.abs(t.amount).toFixed(2),
+            Math.abs(reportedValue(t.amount)).toFixed(2),
             ...(into ? [accountLabel(data, into), MEMBERS[into.owner]] : []),
           ].some((v) => String(v).toLowerCase().includes(f.search)))
       );

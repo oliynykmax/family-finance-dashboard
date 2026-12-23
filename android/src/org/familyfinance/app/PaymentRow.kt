@@ -24,7 +24,8 @@ internal class PaymentRow(val source: JSONObject) {
 }
 
 /** The expensive labels belong to visible day groups, not individual payment rows. */
-internal class PaymentDayLabels(private val clockMs: () -> Long = System::currentTimeMillis) {
+internal class PaymentDayLabels(private val clockMs: () -> Long = System::currentTimeMillis, private val zone: () -> ZoneId = { ZoneId.of("Europe/Helsinki") }) {
+    private var cachedZone: ZoneId? = null
     private var today: LocalDate = LocalDate.MIN
     private var yesterday: LocalDate = LocalDate.MIN
     private var validFrom = Long.MAX_VALUE
@@ -33,12 +34,14 @@ internal class PaymentDayLabels(private val clockMs: () -> Long = System::curren
 
     fun label(date: String): String {
         val now = clockMs()
-        if (now < validFrom || now >= validUntil) {
-            today = Instant.ofEpochMilli(now).atZone(HELSINKI).toLocalDate()
+        val currentZone = zone()
+        if (now < validFrom || now >= validUntil || currentZone != cachedZone) {
+            cachedZone = currentZone
+            today = Instant.ofEpochMilli(now).atZone(currentZone).toLocalDate()
             val tomorrow = today.plusDays(1)
             yesterday = today.minusDays(1)
-            validFrom = today.atStartOfDay(HELSINKI).toInstant().toEpochMilli()
-            validUntil = tomorrow.atStartOfDay(HELSINKI).toInstant().toEpochMilli()
+            validFrom = today.atStartOfDay(currentZone).toInstant().toEpochMilli()
+            validUntil = tomorrow.atStartOfDay(currentZone).toInstant().toEpochMilli()
             cache.clear()
         }
         cache[date]?.let { return it }
@@ -60,7 +63,6 @@ internal class PaymentDayLabels(private val clockMs: () -> Long = System::curren
 
     private companion object {
         const val MAX_LABELS = 192
-        val HELSINKI: ZoneId = ZoneId.of("Europe/Helsinki")
         val THIS_YEAR: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
         val OTHER_YEAR: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
     }

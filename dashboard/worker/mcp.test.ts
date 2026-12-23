@@ -1,3 +1,4 @@
+import { reporting } from "../core/reporting.ts";
 import { describe, expect, test } from "bun:test";
 import type { Model } from "../app/domain/contracts.ts";
 import { financeFunctions, READ, WRITE, MEMBERS_WRITE, type FinanceApi } from "./mcp-code.ts";
@@ -43,6 +44,11 @@ const api: FinanceApi = {
 };
 
 describe("MCP dashboard coverage", () => {
+  test("reports configured display policy without changing canonical EUR net worth", async () => {
+    const fns = financeFunctions(api, "member1@example.com", [READ], true);
+    expect(await fns.reporting()).toEqual({ ...reporting, baseCurrency:"EUR" });
+    expect((await fns.netWorth()).total).toBe(140);
+  });
   test("returns balances, stale status, history, places and data gaps", async () => {
     const fns = financeFunctions(api, "member1@example.com", [READ], true);
     expect(await fns.netWorth()).toEqual({

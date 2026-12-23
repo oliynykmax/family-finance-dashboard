@@ -1,3 +1,4 @@
+import { reporting } from "../../dashboard/core/reporting.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { payments, analytics, snapshot } from "../../dashboard/worker/android-views.ts";
@@ -135,6 +136,7 @@ test("snapshot keeps source currency, EUR equivalent, account identity and balan
         dataStatus:async()=>({checkedAt:"2026-12-11",problems:[]})
     });
     assert.equal(result.worth,110);
+    assert.deepEqual(JSON.parse(JSON.stringify(result.reporting)), reporting);
     assert.deepEqual(JSON.parse(JSON.stringify(result.accounts)),
         [["Monobank (Member 1, UAH)","UAH",5120,110,"2026-12-11","monobank_member1","savings"]]);
 });

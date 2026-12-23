@@ -92,6 +92,7 @@ internal object FinanceApi {
 
     @Throws(JSONException::class)
     fun validate(d: JSONObject) {
+        d.optJSONObject("reporting")?.let { Reporting(it.getString("currency"), it.getDouble("eurRate"), it.getString("timeZone")) }
         if (!d.getString("month").matches("[0-9]{4}-[0-9]{2}".toRegex())) throw JSONException("Invalid month")
         d.getLong("income")
         d.getJSONObject("plan").getLong("actual")

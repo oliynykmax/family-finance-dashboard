@@ -322,7 +322,7 @@ export const monobank = (who: string, token: string, from: number, rate: number,
       },
     );
     const rows = items.map((it) => fromMonobank(feed, who, it, rate));
-    return { feed, rows, accounts: [feed], state: { accountId: card.id, rate } } satisfies FeedRows;
+    return { feed, rows, accounts: [feed], state: { accountId: card.id, rate, rateSource: "monobank" } } satisfies FeedRows;
   });
 
 export const monoRow = (who: string, item: MonoItem, rate: number) => fromMonobank(`monobank_${who}`, who, item, rate);
@@ -367,8 +367,8 @@ const T212Summary = Schema.Struct({
 });
 // The account's investments at their current value, and its cash as the rest of the total: the summary's own cash
 // fields leave out money the card holds.
-export const t212Balance = (creds: { id: string; secret: string }) =>
-  getJson<unknown>("t212", "https://live.trading212.com/api/v0/equity/account/summary", { headers: t212Headers(creds) }).pipe(
+export const t212Balance = (creds: { id: string; secret: string }, feed = "t212") =>
+  getJson<unknown>(feed, "https://live.trading212.com/api/v0/equity/account/summary", { headers: t212Headers(creds) }).pipe(
     Effect.flatMap((data) => Schema.decodeUnknownEffect(T212Summary)(data)),
     Effect.map(({ totalValue, currency, investments }) => {
       const cash = Math.round((totalValue - investments.currentValue) * 100) / 100;
@@ -378,25 +378,25 @@ export const t212Balance = (creds: { id: string; secret: string }) =>
       ] satisfies Balances;
     }),
     Effect.mapError((error) =>
-      error instanceof BankError ? error : new BankError({ feed: "t212", message: "invalid EUR account summary" }),
+      error instanceof BankError ? error : new BankError({ feed, message: "invalid EUR account summary" }),
     ),
   );
 
-export const t212 = (creds: { id: string; secret: string }, from: string) =>
+export const t212 = (creds: { id: string; secret: string }, from: string, feed = "t212", owner = PRIMARY_ID) =>
   Effect.gen(function* () {
     const headers = t212Headers(creds);
     const rows: Row[] = [];
     let next: string | null = "/api/v0/equity/history/transactions?limit=50";
     // Newest first; stop at the first page that reaches back past `from`.
     while (next) {
-      const data: unknown = yield* getJson<unknown>("t212", `https://live.trading212.com${next}`, { headers });
+      const data: unknown = yield* getJson<unknown>(feed, `https://live.trading212.com${next}`, { headers });
       const page = yield* decodeT212Page(data).pipe(
-        Effect.mapError(() => new BankError({ feed: "t212", kind: "decode", message: "invalid transaction history response" })),
+        Effect.mapError(() => new BankError({ feed, kind: "decode", message: "invalid transaction history response" })),
       );
-      for (const it of page.items) if (it.dateTime.slice(0, 10) >= from) rows.push(fromT212(it));
+      for (const it of page.items) if (it.dateTime.slice(0, 10) >= from) rows.push(fromT212(it, feed, owner));
       next = page.items.some((it) => it.dateTime.slice(0, 10) < from) ? null : page.nextPagePath;
     }
-    return { feed: "t212", rows, accounts: ["t212"] } satisfies FeedRows;
+    return { feed, rows, accounts: [feed] } satisfies FeedRows;
   });
 
 export const daysAgo = (n: number) => isoDay(Date.now() - n * 864e5);

@@ -1,3 +1,4 @@
+import { reporting } from "../../../core/reporting.ts";
 import { PRIMARY_ID, SECONDARY_ID, MEMBER_IDS, OWNER_IDS, ownerColor, labelFor } from "../../domain/Identity.ts";
 import { memberLabels } from "#domain/MemberLabels.ts";
 // The sections Yearly stats and the month page share, with the ids, classes and markup app.html had.
@@ -745,7 +746,7 @@ export const IncomeSection = (props: { readonly sel: Selection; readonly scope: 
 };
 
 /* ---------- accounts ---------- */
-const checkedTime = dateFormat({ dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Helsinki" });
+const checkedTime = dateFormat({ dateStyle: "medium", timeStyle: "short", timeZone: reporting.timeZone });
 /** When the banks were last read, and the names of the feeds whose last read failed. */
 export const feedsChecked = (data: DashboardData) => ({
   checked: data.checkedAt ? `Banks checked ${checkedTime(new Date(data.checkedAt))}.` : "Waiting for the first bank update.",

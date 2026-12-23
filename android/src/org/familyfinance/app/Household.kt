@@ -9,7 +9,7 @@ internal class Household(val members: List<Member>) {
     fun ownerIndex(id: String): Int = members.filter { it.id != "joint" }.indexOfFirst { it.id == id }
     fun feedOwner(feed: String): String {
         if (feed in listOf("op", "t212", "bybit")) return members.firstOrNull { it.id != "joint" }?.id ?: ""
-        val prefix = listOf("op_", "nordea_", "revolut_", "monobank_").firstOrNull { feed.startsWith(it) } ?: return ""
+        val prefix = listOf("op_", "nordea_", "revolut_", "monobank_", "t212_", "bybit_").firstOrNull { feed.startsWith(it) } ?: return ""
         val id = feed.removePrefix(prefix)
         return if (members.any { it.id == id }) id else ""
     }
@@ -18,8 +18,8 @@ internal class Household(val members: List<Member>) {
         feed.startsWith("nordea_") -> "nordea"
         feed.startsWith("revolut_") -> "revolut"
         feed.startsWith("monobank_") -> "monobank"
-        feed == "t212" -> "trading212"
-        feed == "bybit" -> "bybit"
+        feed == "t212" || feed.startsWith("t212_") -> "trading212"
+        feed == "bybit" || feed.startsWith("bybit_") -> "bybit"
         else -> null
     }
     fun feedOrder(feed: String): Int {

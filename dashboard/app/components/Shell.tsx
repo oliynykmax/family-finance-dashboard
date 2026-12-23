@@ -1,3 +1,4 @@
+import { reportingNotice } from "../../core/reporting.ts";
 import { MEMBER_IDS, OWNER_IDS, labelFor } from "../domain/Identity.ts";
 import { monthLabel } from "#domain/format.ts";
 import type { JSX } from "@solidjs/web";
@@ -75,6 +76,7 @@ export const Topbar = (props: {
         Log out
       </a>
     </div>
+    <Show when={reportingNotice()}><p class="reporting-notice" style={{ "text-align": "center", "font-size": "0.75rem", margin: "0 0 0.4rem" }}>{reportingNotice()}</p></Show>
   </div>
 );
 
