@@ -11,7 +11,7 @@ Self-hosted household finance dashboard for tracking money together.
 
 ## Try it locally
 
-Requires [Bun](https://bun.sh/) 1.5.0.
+Tested with [Bun](https://bun.sh/) 1.5.0.
 
 ```sh
 git clone https://github.com/oliynykmax/family-finance-dashboard.git
