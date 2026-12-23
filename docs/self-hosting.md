@@ -4,7 +4,7 @@ Use your own Cloudflare account and domain. Enable Workers, D1, KV, Secrets Stor
 
 ## 1. Configure the instance
 
-Authenticate the [Cloudflare CLI](https://developers.cloudflare.com/fundamentals/api/get-started/) to your intended account, then create a new D1 database and two KV namespaces. Save their IDs; reuse your existing resources when upgrading.
+Authenticate the [Cloudflare CLI](https://developers.cloudflare.com/cf/get-started/) to your intended account, then create a new D1 database and two KV namespaces. Save their IDs; reuse your existing resources when upgrading.
 
 ```sh
 cf d1 create --name family-finance
