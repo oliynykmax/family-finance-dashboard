@@ -1,0 +1,10 @@
+[
+  {
+    "id": "finance-e2e-sentinel",
+    "date": "2026-01-03",
+    "account": "smoke-bank",
+    "owner": "smoke",
+    "amount": -12.34,
+    "counterparty": "Finance smoke fixture"
+  }
+]
