@@ -1,3 +1,4 @@
+import { OWNER_IDS } from "./domain/Identity.ts";
 import { render } from "@solidjs/web";
 import { Option, Schema } from "effect";
 import { helsinkiToday, PRIVATE_MODE_KEY } from "#domain/format.ts";
@@ -21,10 +22,13 @@ const read = (key: string) => {
   }
 };
 const SavedState = Schema.fromJsonString(Schema.Struct({ member: Schema.optional(Member) }));
-const member = Option.match(Schema.decodeUnknownOption(SavedState)(read("ff-state") ?? "{}"), {
-  onNone: () => "all" as const,
-  onSome: (state) => state.member ?? "all",
-});
+const member =
+  OWNER_IDS.length === 1
+    ? "all"
+    : Option.match(Schema.decodeUnknownOption(SavedState)(read("ff-state") ?? "{}"), {
+        onNone: () => "all" as const,
+        onSome: (state) => state.member ?? "all",
+      });
 const theme = Option.getOrNull(Schema.decodeUnknownOption(Theme)(read("ff-theme")));
 // Read once, so the loading title and the categorised data agree on which month is current.
 const today = helsinkiToday();

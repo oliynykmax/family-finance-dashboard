@@ -1,4 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID } from "../app/domain/Identity.ts";
+import { validMemberId, rosterOwners } from "../app/domain/Identity.ts";
 import { z } from "zod";
 import { androidApiPrefix } from "./android-api-route.ts";
 import { analytics, payments, snapshot, type PaymentsFilter } from "./android-views.ts";
@@ -6,14 +6,18 @@ import { financeFunctions, READ, WRITE, type FinanceApi } from "./mcp-code.ts";
 import { LOGO_WRITE, type SaveMerchantLogo } from "./mcp-merchant-logo.ts";
 import { parseMerchantLogo } from "./merchant-enrichment.ts";
 
-type Grant = { email: string; dashboardAccess?: boolean; planAndPaymentWrites?: boolean };
+type Grant = {
+  email: string;
+  dashboardAccess?: boolean;
+  planAndPaymentWrites?: boolean;
+};
 
 const respond = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 const bad = () => respond({ error: "Invalid request" }, 400);
 
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const day = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
-const owner = z.enum(["", PRIMARY_ID, SECONDARY_ID, "joint"]);
+const owner = z.string().refine((id) => id === "" || id === "joint" || validMemberId(id));
 const filterText = z.string().max(512);
 const paymentInput: z.ZodType<PaymentsFilter> = z
   .strictObject({
@@ -94,7 +98,7 @@ export async function serveAndroidApi(
         return respond({ data: await finance.merchants() });
       case "payments": {
         const d = paymentInput.safeParse(input);
-        if (!d.success) return bad();
+        if (!d.success || (d.data.owner && !rosterOwners(await finance.members()).includes(d.data.owner))) return bad();
         const page = await payments(finance, d.data);
         if (!api.manualPaymentLogos) return respond({ data: page });
         const keys = [...new Set(page.shown.map((row) => row.merchant).filter(Boolean))];
@@ -107,6 +111,7 @@ export async function serveAndroidApi(
         const d = analyticsInput.safeParse(input);
         if (!d.success) return bad();
         const { month, owner, category, today, merchant } = d.data;
+        if (owner && !rosterOwners(await finance.members()).includes(owner)) return bad();
         return respond({ data: await analytics(finance, month, owner, category, today, merchant) });
       }
       case "plan": {

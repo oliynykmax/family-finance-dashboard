@@ -1,5 +1,4 @@
-import { PRIMARY_ID } from "../domain/Identity.ts";
-import { memberLabels } from "#domain/MemberLabels.ts";
+import { labelFor } from "../domain/Identity.ts";
 import { createMemo, Show } from "solid-js";
 import { amount } from "#domain/format.ts";
 import { AnalyticsMonths } from "#components/Shell.tsx";
@@ -19,7 +18,14 @@ export function CurrentPage(props: PageProps & { readonly month: () => string })
   const current = app.today.slice(0, 7);
   const sel = whileShown(shown, () => {
     const data = app.data.value();
-    return data && { data, member: app.member(), theme: app.theme(), period: props.month() };
+    return (
+      data && {
+        data,
+        member: app.member(),
+        theme: app.theme(),
+        period: props.month(),
+      }
+    );
   });
   const failed = whileShown(shown, app.data.failed);
   const scope = scopeOf(props);
@@ -37,10 +43,7 @@ export function CurrentPage(props: PageProps & { readonly month: () => string })
           <>
             <section>
               <AnalyticsMonths months={months()} month={sel().period} choose={choose} />
-              <Show
-                when={sel().member !== "none"}
-                fallback={<p class="note">{`Select ${memberLabels.member1} or ${memberLabels.member2} to see spending.`}</p>}
-              >
+              <Show when={sel().member !== "none"} fallback={<p class="note">{"Select a person to see spending."}</p>}>
                 <>
                   <div class="analytics-summary">
                     <span>
@@ -50,7 +53,7 @@ export function CurrentPage(props: PageProps & { readonly month: () => string })
                       </strong>
                     </span>
                     <Show when={sel().member !== "all"}>
-                      <span>{sel().member === PRIMARY_ID ? memberLabels.member1 : memberLabels.member2}</span>
+                      <span>{labelFor(sel().member)}</span>
                     </Show>
                   </div>
                   <div class="card">

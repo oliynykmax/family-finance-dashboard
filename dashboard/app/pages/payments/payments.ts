@@ -1,14 +1,9 @@
-import { PRIMARY_ID, SECONDARY_ID } from "../../domain/Identity.ts";
-import { memberLabels } from "#domain/MemberLabels.ts";
+import { ownerLabels } from "#domain/MemberLabels.ts";
 // What the Payments list and the payment editor say about a payment, as app.html said it.
-import type { DashboardData, Owner, Transaction } from "#domain/contracts.ts";
+import type { DashboardData, Transaction } from "#domain/contracts.ts";
 import { dateFormat, eur } from "#domain/format.ts";
 
-export const MEMBERS: Readonly<Record<Owner, string>> = {
-  [PRIMARY_ID]: memberLabels.member1,
-  [SECONDARY_ID]: memberLabels.member2,
-  joint: "Joint",
-};
+export const MEMBERS = ownerLabels;
 
 export const accountLabel = (data: DashboardData, t: Transaction) => data.model.accounts[t.account]?.label || t.account;
 

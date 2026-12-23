@@ -1,0 +1,8 @@
+# Empty roster keeps existing member-ids and labels for backwards compatibility.
+# For a new household, replace members = [] with one or more [[members]] tables.
+members = []
+# joint = false               # optional; defaults to true for multiple members
+# jointLabel = "Joint"        # optional
+# [[members]]
+# id = "alex"                 # stable ledger ID; do not rename after import
+# label = "Alex"              # display name; can change freely

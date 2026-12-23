@@ -8,12 +8,13 @@
     "#queries/*": "./app/queries/*"
   },
   "scripts": {
-    "dev": "bun scripts/dev.ts",
+    "dev": "bun scripts/init.ts --quiet && bun scripts/dev.ts",
     "build": "bun scripts/build.ts",
     "check": "bun check --no-script && bun check --no-script -p worker",
     "lint": "bun lint --no-script --max-warnings=0",
     "fmt": "bun fmt --no-script",
     "setup": "bun scripts/init.ts",
+    "db:migrate": "bun scripts/db-migrate.ts",
     "import:sql": "bun worker/seed.ts",
     "deploy:self-host": "bun scripts/deploy-self-host.ts",
     "test:smoke": "bun scripts/smoke.ts"

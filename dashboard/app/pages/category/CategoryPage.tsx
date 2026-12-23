@@ -1,4 +1,3 @@
-import { memberLabels } from "#domain/MemberLabels.ts";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { categoryColor } from "#domain/categories.ts";
 import { amount } from "#domain/format.ts";
@@ -37,7 +36,13 @@ export function CategoryPage(props: PageProps & { readonly page: () => CategoryV
   const value = whileShown(shown, () => {
     const data = app.data.value();
     const { category, month, place } = props.page();
-    return data && { sel: { data, member: app.member(), theme: app.theme(), period: month }, category, place };
+    return (
+      data && {
+        sel: { data, member: app.member(), theme: app.theme(), period: month },
+        category,
+        place,
+      }
+    );
   });
   const failed = whileShown(shown, app.data.failed);
   const scope = scopeOf(props);
@@ -103,10 +108,7 @@ export function CategoryPage(props: PageProps & { readonly page: () => CategoryV
                 allowAll
                 choose={(month) => app.router.quiet(categoryHref(value().category, month, value().place))}
               />
-              <Show
-                when={value().sel.member !== "none"}
-                fallback={<p class="note">{`Select Both, ${memberLabels.member1} or ${memberLabels.member2} to see spending.`}</p>}
-              >
+              <Show when={value().sel.member !== "none"} fallback={<p class="note">{"Select a person to see spending."}</p>}>
                 <div class="analytics-summary" aria-live="polite">
                   <strong>
                     <Dual a={amount(view().total, 2)} />

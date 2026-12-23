@@ -1,4 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID, ownerStyleKey } from "../../domain/Identity.ts";
+import { PRIMARY_ID, SECONDARY_ID, MEMBER_IDS, isOwner, ownerColor, ownerInk, labelFor } from "../../domain/Identity.ts";
 import { memberLabels } from "#domain/MemberLabels.ts";
 // The d3 charts of Yearly stats and the month and category pages, drawn into their host element as app.html drew them.
 // Each takes the page's selection and `go`, which opens another page.
@@ -34,7 +34,10 @@ export interface ChartInput extends Selection {
 export type Go = (href: string) => void;
 
 const gcol = (g: Group) => css("--g" + g.slot);
-const mcol = (m: string) => css("--" + ownerStyleKey(m));
+const mcol = (m: string) => {
+  const color = ownerColor(m);
+  return color.startsWith("var(") ? css(color.slice(4, -1)) : color;
+};
 const click = (target: Element, open: () => void) => target.addEventListener("click", open);
 
 // Rows are worked out again for every render and every chart draw, so each is kept until the data loads again.
@@ -228,8 +231,8 @@ export function flowChart(box: HTMLElement, input: ChartInput) {
 
 /* ---------- Member A and Member B ---------- */
 interface Edge {
-  readonly from: typeof PRIMARY_ID | typeof SECONDARY_ID;
-  readonly to: typeof PRIMARY_ID | typeof SECONDARY_ID;
+  readonly from: string;
+  readonly to: string;
   v: number;
   n: number;
   joint?: number;
@@ -241,13 +244,13 @@ interface Edge {
 export const pairFlows = (input: Selection) => memo(`pair|${input.period}`, input.data, () => pairFlowsOf(input));
 function pairFlowsOf(input: Selection) {
   const edges = new Map<string, Edge>();
-  const intoJoint = { [PRIMARY_ID]: 0, [SECONDARY_ID]: 0 };
+  const intoJoint: Record<string, number> = Object.fromEntries(MEMBER_IDS.map((id) => [id, 0]));
   const xs = input.data.model.txns.filter((t) => input.period === "all" || t.date.startsWith(input.period));
   for (const t of xs) {
     if (t.flow !== "transfer" || t.amount >= 0 || !t.peer || t.peer === "self" || t.account === "cash") continue; // wedding cash is not between the two of you
     const from = t.owner,
       to = t.peer;
-    if (to === "joint" && from !== "joint") {
+    if (to === "joint" && from !== "joint" && isOwner(from)) {
       intoJoint[from] -= t.amount;
       continue;
     }
@@ -262,7 +265,7 @@ function pairFlowsOf(input: Selection) {
     e.n += 1;
     edges.set(key, e);
   }
-  const via = (intoJoint[PRIMARY_ID] - intoJoint[SECONDARY_ID]) / 2;
+  const via = MEMBER_IDS.length === 2 ? (intoJoint[PRIMARY_ID] - intoJoint[SECONDARY_ID]) / 2 : 0;
   if (Math.abs(via) > 0.5) {
     const from = via > 0 ? PRIMARY_ID : SECONDARY_ID,
       to = via > 0 ? SECONDARY_ID : PRIMARY_ID,
@@ -276,14 +279,73 @@ function pairFlowsOf(input: Selection) {
   return { edges, intoJoint, via };
 }
 
+export function householdTransfers(input: Selection) {
+  const edges = new Map<string, { from: string; to: string; v: number; n: number }>();
+  for (const t of input.data.model.txns) {
+    if (
+      t.flow !== "transfer" ||
+      t.amount >= 0 ||
+      !isOwner(t.owner) ||
+      !isOwner(t.peer) ||
+      t.owner === t.peer ||
+      t.account === "cash" ||
+      (input.period !== "all" && !t.date.startsWith(input.period))
+    )
+      continue;
+    const key = `${t.owner}>${t.peer}`;
+    const edge = edges.get(key) ?? { from: t.owner, to: t.peer, v: 0, n: 0 };
+    edge.v += -Math.round(t.amount * 100);
+    edge.n++;
+    edges.set(key, edge);
+  }
+  return [...edges.values()].map((e) => ({ ...e, v: e.v / 100 })).sort((a, b) => b.v - a.v);
+}
+function householdTransferChart(box: HTMLElement, input: ChartInput) {
+  const rows = householdTransfers(input);
+  if (!rows.length) {
+    box.replaceChildren(el("p", "note", "No transfers between household accounts."));
+    return;
+  }
+  const W = Math.max(320, box.clientWidth),
+    rowH = 38;
+  const svg = svgEl("svg", {
+    viewBox: `0 0 ${W} ${rows.length * rowH}`,
+    role: "img",
+    "aria-label": "Actual transfers between household accounts",
+  });
+  const { eur } = formatAmounts(false);
+  for (const [i, row] of rows.entries()) {
+    const y = i * rowH + 22;
+    svgEl("circle", { cx: 8, cy: y - 4, r: 5, fill: mcol(row.from) }, svg);
+    svgText(svg, 20, y, `${labelFor(row.from)} → ${labelFor(row.to)}`, {
+      class: "ink",
+    });
+    svgAmount(svg, W - 8, y, eur(row.v), emojis(row.v), {
+      class: "mono",
+      "text-anchor": "end",
+    });
+    svgEl("line", { x1: 0, x2: W, y1: y + 12, y2: y + 12, stroke: css("--border") }, svg);
+  }
+  box.replaceChildren(svg);
+}
 export function pairChart(box: HTMLElement, input: ChartInput) {
+  if (MEMBER_IDS.length !== 2) {
+    householdTransferChart(box, input);
+    return;
+  }
   const { eur } = formatAmounts(false);
   const { edges } = pairFlows(input);
   const g = (a: string, b: string) => edges.get(a + ">" + b);
   const W = Math.max(320, box.clientWidth),
     H = 240;
-  const P = { [PRIMARY_ID]: [W * 0.13, 110], [SECONDARY_ID]: [W * 0.87, 110] } as const;
-  const NAMES = { [PRIMARY_ID]: memberLabels.member1, [SECONDARY_ID]: memberLabels.member2 };
+  const P: Record<string, readonly [number, number]> = {
+    [PRIMARY_ID]: [W * 0.13, 110],
+    [SECONDARY_ID]: [W * 0.87, 110],
+  };
+  const NAMES: Record<string, string> = {
+    [PRIMARY_ID]: memberLabels.member1,
+    [SECONDARY_ID]: memberLabels.member2,
+  };
   const svg = svgEl("svg", {
     viewBox: `0 0 ${W} ${H}`,
     role: "img",
@@ -352,18 +414,95 @@ export function pairChart(box: HTMLElement, input: ChartInput) {
     });
   }
   for (const [key, [x, y]] of Object.entries(P)) {
-    svgEl("circle", { cx: x, cy: y, r: 26, fill: mcol(key), stroke: css("--bg"), "stroke-width": 3 }, svg);
-    const name = NAMES[key as keyof typeof NAMES];
+    svgEl(
+      "circle",
+      {
+        cx: x,
+        cy: y,
+        r: 26,
+        fill: mcol(key),
+        stroke: css("--bg"),
+        "stroke-width": 3,
+      },
+      svg,
+    );
+    const name = NAMES[key];
     svgText(svg, x, y + 5, name[0], {
       "text-anchor": "middle",
-      style: `fill:var(--${ownerStyleKey(key)}-ink);font-weight:700;font-size:15px`,
+      style: `fill:${ownerInk(key)};font-weight:700;font-size:15px`,
     });
-    svgText(svg, x, y + 44, name, { "text-anchor": "middle", class: "ink", style: "font-weight:600" });
+    svgText(svg, x, y + 44, name, {
+      "text-anchor": "middle",
+      class: "ink",
+      style: "font-weight:600",
+    });
   }
   box.replaceChildren(svg);
 }
 
+export function householdCategoryRows(input: Selection) {
+  return groupsBy(
+    scoped(input).filter((t) => t.flow === "expense"),
+    (t) => t.category,
+  )
+    .map(([category, rows]) => ({
+      category,
+      total: -sum(rows),
+      parts: WHO.map((owner) => ({
+        owner,
+        value: -sum(rows.filter((t) => t.owner === owner)),
+      })),
+    }))
+    .filter((row) => row.total > 0.01)
+    .sort((a, b) => b.total - a.total);
+}
+function householdCategoryChart(box: HTMLElement, input: ChartInput) {
+  const rows = householdCategoryRows(input);
+  if (!rows.length) {
+    box.replaceChildren(el("p", "note", "No spending here."));
+    return;
+  }
+  const W = Math.max(320, box.clientWidth),
+    rowH = 48,
+    available = W - 12;
+  const max = Math.max(1, ...rows.map((r) => r.parts.reduce((n, p) => n + Math.max(0, p.value), 0)));
+  const svg = svgEl("svg", {
+    viewBox: `0 0 ${W} ${rows.length * rowH}`,
+    role: "img",
+    "aria-label": "Spending per category by household member",
+  });
+  const { eur } = formatAmounts(false);
+  for (const [i, row] of rows.entries()) {
+    const y = i * rowH;
+    svgText(svg, 4, y + 15, row.category, { class: "ink" });
+    svgAmount(svg, W - 4, y + 15, eur(row.total), emojis(row.total), {
+      class: "mono",
+      "text-anchor": "end",
+    });
+    let x = 4;
+    for (const p of row.parts) {
+      const w = (Math.max(0, p.value) / max) * available;
+      if (w > 0) svgEl("rect", { x, y: y + 23, width: w, height: 13, rx: 2, fill: mcol(p.owner) }, svg);
+      x += w;
+    }
+    const hit = svgEl("rect", { x: 0, y, width: W, height: rowH, fill: "transparent", class: "hit" }, svg);
+    hover(hit, row.category, () =>
+      row.parts
+        .filter((p) => Math.abs(p.value) > 0.01)
+        .map((p) => ({
+          label: labelFor(p.owner),
+          value: tipAmounts().eur(p.value, 2),
+          color: mcol(p.owner),
+        })),
+    );
+  }
+  box.replaceChildren(svg);
+}
 export function butterfly(box: HTMLElement, input: ChartInput) {
+  if (MEMBER_IDS.length !== 2) {
+    householdCategoryChart(box, input);
+    return;
+  }
   const { eur } = formatAmounts(false);
   const ex = scoped(input).filter((t) => t.flow === "expense");
   const owned = (v: ReadonlyArray<(typeof ex)[number]>, o: Owner) => -sum(v.filter((t) => t.owner === o));
@@ -472,15 +611,16 @@ export function whoMonthly(box: HTMLElement, input: ChartInput, go: Go) {
     .paddingInner(0.25)
     .paddingOuter(0.1);
   const xi = d3.scaleBand().domain(WHO).range([0, x.bandwidth()]).padding(0.12);
+  const stacked = WHO.length > 4;
   const y = d3
     .scaleLinear()
-    .domain([0, d3.max(rows, (r) => d3.max(r.v, (d) => d.total) ?? 0) || 1])
+    .domain([0, d3.max(rows, (r) => (stacked ? r.v.reduce((n, d) => n + d.total, 0) : (d3.max(r.v, (d) => d.total) ?? 0))) || 1])
     .nice()
     .range([H - M.b, M.t]);
   const svg = svgEl("svg", {
     viewBox: `0 0 ${W} ${H}`,
     role: "img",
-    "aria-label": `Monthly spending by ${memberLabels.member1}, ${memberLabels.member2} and the joint account`,
+    "aria-label": "Monthly spending by household member",
   });
   for (const tk of y.ticks(5)) {
     svgEl("line", { x1: M.l, x2: W - M.r, y1: y(tk), y2: y(tk), stroke: css("--border") }, svg);
@@ -494,13 +634,16 @@ export function whoMonthly(box: HTMLElement, input: ChartInput, go: Go) {
   };
   for (const r of rows) {
     const on = input.period === "all" || input.period === r.m ? 1 : 0.3;
+    let base = 0;
     for (const d of r.v) {
-      const x0 = x(r.m) + xi(d.o),
-        w = xi.bandwidth(),
+      const offset = stacked ? base : 0;
+      const x0 = stacked ? x(r.m) : x(r.m) + xi(d.o),
+        w = stacked ? x.bandwidth() : xi.bandwidth(),
         own = d.total - d.wed;
-      bar(x0, w, y(0), y(own), mcol(d.o), on, d.wed < 0.5);
-      bar(x0, w, y(own) - (own > 0.5 ? 1 : 0), y(d.total), mcol(d.o), on * 0.35, true);
-      if (w >= 22 && d.total > 0.5 && W >= 640)
+      bar(x0, w, y(offset), y(offset + own), mcol(d.o), on, !stacked && d.wed < 0.5);
+      bar(x0, w, y(offset + own) - (own > 0.5 ? 1 : 0), y(offset + d.total), mcol(d.o), on * 0.35, !stacked);
+      base += d.total;
+      if (!stacked && w >= 22 && d.total > 0.5 && W >= 640)
         svgAmount(svg, x0 + w / 2, y(d.total) - 4, short(d.total).replace("€", ""), emojis(d.total), {
           "text-anchor": "middle",
           class: "mono",
@@ -1063,13 +1206,37 @@ export function forecastChart(box: HTMLElement, input: ChartInput, go: Go) {
   // The recorded line, with the area under it, ending where the bank feeds ended.
   if (f.actual.length > 0) {
     const line = f.actual.map((v, i) => `${i ? "L" : "M"}${x(i + 1)},${y(v)}`).join("");
-    svgEl("path", { d: `${line}L${x(f.actual.length)},${y(0)}L${x(0)},${y(0)}Z`, fill: css("--flow"), opacity: 0.08 }, svg);
     svgEl(
       "path",
-      { d: line, fill: "none", stroke: css("--flow"), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" },
+      {
+        d: `${line}L${x(f.actual.length)},${y(0)}L${x(0)},${y(0)}Z`,
+        fill: css("--flow"),
+        opacity: 0.08,
+      },
       svg,
     );
-    svgEl("circle", { cx: x(f.actual.length), cy: y(f.actual[f.actual.length - 1]), r: 3.5, fill: css("--flow") }, svg);
+    svgEl(
+      "path",
+      {
+        d: line,
+        fill: "none",
+        stroke: css("--flow"),
+        "stroke-width": 2,
+        "stroke-linejoin": "round",
+        "stroke-linecap": "round",
+      },
+      svg,
+    );
+    svgEl(
+      "circle",
+      {
+        cx: x(f.actual.length),
+        cy: y(f.actual[f.actual.length - 1]),
+        r: 3.5,
+        fill: css("--flow"),
+      },
+      svg,
+    );
   }
   // Where today sits, when the feeds have not caught up with it.
   if (f.todayDay > f.recordedDay && f.todayDay < f.days) {

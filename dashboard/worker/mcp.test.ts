@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Model } from "../app/domain/contracts.ts";
-import { financeFunctions, READ, WRITE, type FinanceApi } from "./mcp-code.ts";
+import { financeFunctions, READ, WRITE, MEMBERS_WRITE, type FinanceApi } from "./mcp-code.ts";
 
 const model = {
   txns: [],
@@ -163,4 +163,23 @@ test("merchant catalog uses canonical choices and does not expose bank rows", as
     { name: "Sample Books", value: "Sample Books" },
     { name: "Sample Café", value: "Sample Café" },
   ]);
+});
+
+test("member changes require explicit separate consent and never change access", async () => {
+  const original = { members: [{ id: "original", label: "Original" }], joint: false };
+  let roster = original;
+  const dynamic: FinanceApi = { ...api, household: () => Promise.resolve(roster),
+    addMember: (member) => Promise.resolve(roster = { ...roster, members: [...roster.members, member] }),
+    renameMember: (member) => Promise.resolve(roster = { ...roster, members: roster.members.map((m) => m.id === member.id ? member : m) }),
+  };
+  const person = { id: "new_person", label: "New person" };
+  expect(await financeFunctions(dynamic, "tester", [READ, WRITE], true).addMember(person).then(() => "", (e: unknown) => String(e))).toContain("finance:members");
+  expect(await financeFunctions(dynamic, "tester", [READ, MEMBERS_WRITE]).addMember(person).then(() => "", (e: unknown) => String(e))).toContain("Reconnect");
+  const fns = financeFunctions(dynamic, "tester", [READ, MEMBERS_WRITE], true);
+  expect(await fns.addMember({ ...person, email: "private@example.test" }).then(() => "", (e: unknown) => String(e))).not.toBe("");
+  expect(await fns.members()).toEqual(original);
+  expect((await fns.addMember(person)).members.at(-1)).toEqual(person);
+  expect((await fns.renameMember({ ...person, label: "Changed" })).members.at(-1)?.label).toBe("Changed");
+  expect(await fns.transactions({ who: person.id })).toEqual([]);
+  expect(await fns.transactions({ who: "unknown" }).then(() => "", (e: unknown) => String(e))).not.toBe("");
 });

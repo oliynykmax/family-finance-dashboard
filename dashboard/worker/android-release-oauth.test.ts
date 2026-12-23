@@ -42,7 +42,7 @@ function fixture(apiOverride?: FinanceApi) {
       tokenEndpoint: "/oauth/token",
       scopesSupported: [...scope, "finance:write", "finance:logos:write"],
       requiredScopes: scope,
-      resourceMetadata: { resource, resource_name: "Family finance" },
+      resourceMetadata: { resource, resource_name: "Finance Dashboard" },
     },
     env,
   );

@@ -21,3 +21,5 @@ dashboard/member-labels.local.json
 dashboard/member-ids.local.ts
 
 instance-assets.local/
+
+dashboard/members.local.toml

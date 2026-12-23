@@ -1,11 +1,28 @@
-import { assertIdentity } from "../app/domain/Identity.ts";
+import { assertIdentity, PRIMARY_ID, SECONDARY_ID, isMember } from "../app/domain/Identity.ts";
 // Server-only instance configuration. Never include secret values here.
 import config from "../instance.local.json";
-type AdapterConfig = { publicKey: { kty: "EC"; crv: "P-256"; x: string; y: string }; expires: string };
-export const instance = config as Omit<typeof config, "dotAdapter" | "hostAliases"> & {
+type AdapterConfig = {
+  publicKey: { kty: "EC"; crv: "P-256"; x: string; y: string };
+  expires: string;
+};
+export const instance = config as Omit<typeof config, "dotAdapter" | "hostAliases" | "monobankSecrets"> & {
   dotAdapter: AdapterConfig | null;
   hostAliases: readonly string[];
+  monobankSecrets?: Readonly<Record<string, string>>;
 };
+export function monobankSecretNames() {
+  const refs: Record<string, string> = {};
+  if (instance.feeds.monobankMember1) refs[PRIMARY_ID] = instance.secretNames.monoMember1;
+  if (instance.feeds.monobankMember2) refs[SECONDARY_ID] = instance.secretNames.monoMember2;
+  for (const [id, name] of Object.entries(instance.monobankSecrets ?? {})) {
+    if (!isMember(id) || !/^[A-Z][A-Z0-9_]{2,100}$/.test(name) || (refs[id] && refs[id] !== name))
+      throw new Error("Invalid or conflicting Monobank secret binding for household member");
+    refs[id] = name;
+  }
+  if (!Object.keys(refs).every(isMember)) throw new Error("Monobank requires a configured member");
+  return refs;
+}
+export const hasBankFeeds = () => Object.values(instance.feeds).some(Boolean) || Object.keys(monobankSecretNames()).length > 0;
 export const adapterIdentity = () =>
   instance.dotAdapter
     ? {
@@ -16,6 +33,7 @@ export const adapterIdentity = () =>
     : null;
 export function assertDeployable() {
   assertIdentity();
+  monobankSecretNames();
   if (!["custom-domain", "service-binding"].includes(instance.ingressMode)) throw new Error("Unsupported ingress mode");
   if (!instance.hostAliases.every((host) => /^[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(host) && host !== instance.hostname))
     throw new Error("Invalid host aliases");

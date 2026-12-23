@@ -1,0 +1,20 @@
+<resources>
+  <style name="FinanceDialogDark" parent="@android:style/Theme.Material.Dialog.Alert">
+    <item name="android:buttonBarButtonStyle">@style/FinanceDialogButtonDark</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/FinanceDialogButtonDark</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/FinanceDialogButtonDark</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/FinanceDialogButtonDark</item>
+  </style>
+  <style name="FinanceDialogLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:buttonBarButtonStyle">@style/FinanceDialogButtonLight</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/FinanceDialogButtonLight</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/FinanceDialogButtonLight</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/FinanceDialogButtonLight</item>
+  </style>
+  <style name="FinanceDialogButtonDark" parent="@android:style/Widget.Material.Button.Borderless.Colored">
+    <item name="android:textAllCaps">false</item>
+  </style>
+  <style name="FinanceDialogButtonLight" parent="@android:style/Widget.Material.Button.Borderless.Colored">
+    <item name="android:textAllCaps">false</item>
+  </style>
+</resources>

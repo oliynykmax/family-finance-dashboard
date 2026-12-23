@@ -1,4 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
+import { PRIMARY_ID, LEGACY_SECONDARY_ID, accountFor } from "../app/domain/Identity.ts";
 // Bank API rows -> the statement row shape (build/history.json), so live rows get the same merchant keys, kinds and
 // details the categorization rules were written against. The Worker stores what these return.
 import { merchantKey } from "./merchant.ts";
@@ -33,7 +33,10 @@ export interface EbTransaction {
   booking_date?: string | null;
   value_date?: string | null;
   transaction_date?: string | null;
-  bank_transaction_code?: { description?: string | null; code?: string | null } | null;
+  bank_transaction_code?: {
+    description?: string | null;
+    code?: string | null;
+  } | null;
   creditor?: { name?: string | null } | null;
   debtor?: { name?: string | null } | null;
   creditor_account?: { iban?: string | null } | null;
@@ -69,7 +72,7 @@ const KINDS: Record<string, Record<string, string>> = {
     KÄTEISNOSTO: "ATM WITHDRAWAL",
     AUTOMAATTINOSTO: "ATM WITHDRAWAL",
   },
-  [accountFor("nordea", SECONDARY_ID)]: { Korttiosto: "Card purchase", Palkka: "Salary", Pano: "Deposit" },
+  nordea: { Korttiosto: "Card purchase", Palkka: "Salary", Pano: "Deposit" },
   revolut: {
     CARD_PAYMENT: "Merchant",
     CARD_REFUND: "Refund",
@@ -111,16 +114,27 @@ export function fromEnableBanking(account: string, owner: string, t: EbTransacti
     iban: (out ? t.creditor_account?.iban : t.debtor_account?.iban) ?? "",
     ...(t.status === "PDNG" ? { pending: true as const } : {}),
   };
-  if (account === "op") return row({ ...base, kind: KINDS.op[code] ?? code, counterparty: name, details: info.join(" | ") });
-  if (account === accountFor("nordea", SECONDARY_ID)) {
-    const kind = KINDS[accountFor("nordea", SECONDARY_ID)][code] ?? (code === "Itsepalvelu" ? base.iban : code); // self-service payments: the statement shows the payee's IBAN
-    return row({ ...base, kind, counterparty: name, details: info.join(" | ") });
+  if (account === "op" || account.startsWith("op_"))
+    return row({
+      ...base,
+      kind: KINDS.op[code] ?? code,
+      counterparty: name,
+      details: info.join(" | "),
+    });
+  if (account.startsWith("nordea_")) {
+    const kind = KINDS.nordea[code] ?? (code === "Itsepalvelu" ? base.iban : code); // self-service payments: the statement shows the payee's IBAN
+    return row({
+      ...base,
+      kind,
+      counterparty: name,
+      details: info.join(" | "),
+    });
   }
   // Revolut: card payments name the shop as creditor; top-ups and pocket moves only in the remittance lines.
   const kind = KINDS.revolut[code] ?? code;
   let counterparty = name || info.at(-1) || code;
   if (code === "CARD_REFUND") counterparty = (info[0] ?? name).replace(/^Refund from /i, "");
-  if (account === accountFor("revolut", SECONDARY_ID)) {
+  if (account === accountFor("revolut", LEGACY_SECONDARY_ID)) {
     const details = code === "CARD_PAYMENT" ? `To: ${counterparty} | Card` : info.length ? `Reference: ${info[0]}` : "";
     return row({ ...base, kind: "", counterparty, details });
   }

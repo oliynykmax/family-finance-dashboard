@@ -1,4 +1,4 @@
-import { ownerStyleKey } from "../../domain/Identity.ts";
+import { ownerColor, ownerInk } from "../../domain/Identity.ts";
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { GROUPS, groupOf } from "#domain/categories.ts";
@@ -483,10 +483,7 @@ function Editor(props: {
               <div class="ed-row">
                 <EdRow
                   icon={
-                    <span
-                      class="dot"
-                      style={`--c: var(--${ownerStyleKey(props.t.owner)}); --c-ink: var(--${ownerStyleKey(props.t.owner)}-ink);`}
-                    >
+                    <span class="dot" style={`--c: ${ownerColor(props.t.owner)}; --c-ink: ${ownerInk(props.t.owner)};`}>
                       {(MEMBERS[props.t.owner] || "?")[0]}
                     </span>
                   }

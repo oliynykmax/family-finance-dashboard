@@ -1,4 +1,4 @@
-import { memberLabels } from "#domain/MemberLabels.ts";
+import { MEMBER_IDS } from "#domain/Identity.ts";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { AnalyticsMonths } from "#components/Shell.tsx";
@@ -91,7 +91,14 @@ export function ReportPage(props: PageProps & { readonly month?: () => string })
   const { app, shown } = props;
   const sel = whileShown(shown, () => {
     const data = app.data.value();
-    return data && { data, member: app.member(), theme: app.theme(), period: props.month?.() ?? "all" };
+    return (
+      data && {
+        data,
+        member: app.member(),
+        theme: app.theme(),
+        period: props.month?.() ?? "all",
+      }
+    );
   });
   const failed = whileShown(shown, app.data.failed);
   const banks = whileShown(shown, app.banks);
@@ -108,10 +115,7 @@ export function ReportPage(props: PageProps & { readonly month?: () => string })
               choose={(month) => scope.go(month === "all" ? "/year" : monthHref(month))}
             />
           </Show>
-          <Show
-            when={sel().member !== "none"}
-            fallback={<p class="note">{`Select Both, ${memberLabels.member1} or ${memberLabels.member2} to see spending.`}</p>}
-          >
+          <Show when={sel().member !== "none"} fallback={<p class="note">{"Select a person to see spending."}</p>}>
             <Tiles sel={sel()} />
             <div class="report-overview">
               <Show when={!props.month}>
@@ -136,9 +140,11 @@ export function ReportPage(props: PageProps & { readonly month?: () => string })
                 <Breakdown title="Where the money went" scope={scope}>
                   {(detail) => <FlowSection sel={sel()} scope={detail} />}
                 </Breakdown>
-                <Breakdown title={`${memberLabels.member1} and ${memberLabels.member2}`} scope={scope}>
-                  {(detail) => <PairSection sel={sel()} scope={detail} />}
-                </Breakdown>
+                <Show when={MEMBER_IDS.length > 1}>
+                  <Breakdown title="Spending and transfers by person" scope={scope}>
+                    {(detail) => <PairSection sel={sel()} scope={detail} />}
+                  </Breakdown>
+                </Show>
                 <Breakdown title="Income" scope={scope}>
                   {(detail) => <IncomeSection sel={sel()} scope={detail} monthlyCard={!props.month} />}
                 </Breakdown>

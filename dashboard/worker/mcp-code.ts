@@ -1,4 +1,4 @@
-import { PRIMARY_ID, SECONDARY_ID } from "../app/domain/Identity.ts";
+import { household, rosterOwners, type HouseholdMember, type ResolvedHousehold } from "../app/domain/Identity.ts";
 import { forecastFor } from "../app/domain/Forecast.ts";
 import type { Deletion, Model } from "../app/domain/contracts.ts";
 import { helsinkiToday } from "../app/domain/format.ts";
@@ -8,16 +8,21 @@ import { monthSpending } from "../app/domain/Spending.ts";
 import { helsinkiMonth, isMonth, parsePlanSave, type Plan, type PlanChange, type PlanItem, type PlanItemChange } from "../core/plans.ts";
 import { parseDeletedChange, type DeletedChange } from "./deleted.ts";
 import { merchantCategoryDefaults, merchantChoices } from "../core/merchant.ts";
+import { checkedMember } from "./household.ts";
 import { execute } from "./sandbox.ts";
 
 export const READ = "finance:read";
 export const WRITE = "finance:write";
+export const MEMBERS_WRITE = "finance:members";
 
 /** What the MCP tools need from the Worker. Every call reads D1 again, so a long session sees new bank rows. */
 type PaymentEdit = { target: string; category: string | null };
 
 export interface FinanceApi {
   model(): Promise<Model>;
+  household?(): Promise<ResolvedHousehold>;
+  addMember?(member: HouseholdMember, email: string): Promise<ResolvedHousehold>;
+  renameMember?(member: HouseholdMember, email: string): Promise<ResolvedHousehold>;
   paymentLogos?(merchants: readonly string[]): Promise<Record<string, string>>;
   manualPaymentLogos?(merchants: readonly string[]): Promise<Record<string, string>>;
   /** The month's saved Planning amounts and items, as plansStore reads them. */
@@ -26,23 +31,33 @@ export interface FinanceApi {
   savePlan(month: string, changes: ReadonlyArray<PlanChange>, items: ReadonlyArray<PlanItemChange>, email: string): Promise<SavedPlan>;
   netWorth(): Promise<NetWorth>;
   refresh(): Promise<{ refreshed: boolean }>;
-  feeds(): Promise<Array<{ feed: string; okAt: string | null; checkedAt: string | null; error: string | null }>>;
+  feeds(): Promise<
+    Array<{
+      feed: string;
+      okAt: string | null;
+      checkedAt: string | null;
+      error: string | null;
+    }>
+  >;
   setCategory(target: string, category: string | null, email: string): Promise<void>;
   savePaymentEdits?(changes: ReadonlyArray<PaymentEdit>, email: string): Promise<void>;
   deletions(): Promise<ReadonlyArray<typeof Deletion.Type>>;
   setDeleted(change: DeletedChange, email: string): Promise<void>;
 }
 
-export type SavedPlan = { readonly plans: ReadonlyArray<Plan>; readonly items: ReadonlyArray<PlanItem> };
+export type SavedPlan = {
+  readonly plans: ReadonlyArray<Plan>;
+  readonly items: ReadonlyArray<PlanItem>;
+};
 
 const TYPES = `
-type Who = "${PRIMARY_ID}" | "${SECONDARY_ID}" | "joint";
+type Who = string; // stable ID from members()
 type Flow = "expense" | "income" | "transfer" | "offset";
 interface Transaction {
   id: string;              // "row:" + id is a category-change target for this one payment
   date: string;            // YYYY-MM-DD; the month it counts in (see paid)
   paid: string;            // the real payment date when a rule moved it to another month, else ""
-  account: string;         // op, revolut_${PRIMARY_ID}, revolut_${SECONDARY_ID}, revolut_joint, nordea_${SECONDARY_ID}, monobank_${PRIMARY_ID}, monobank_${SECONDARY_ID}, t212, bybit, cash
+  account: string;         // account ID from accounts()
   owner: Who;
   amount: number;          // EUR, negative = money out
   amount_orig: number;     // in the original currency
@@ -52,7 +67,7 @@ interface Transaction {
   brand: string;           // display name
   flow: Flow;              // expense and income count in totals; transfer is between family accounts; offset cancels out
   category: string;
-  peer: string;            // for transfers: ${PRIMARY_ID}, ${SECONDARY_ID}, joint, self, cash
+  peer: string;            // for transfers: a configured owner, self, cash
   confidence: string;      // high, medium, low, suggested, unknown
   note: string;
   domain: string;          // logo domain
@@ -124,8 +139,13 @@ declare const finance: {
    * category, remove it and add it under a new id. Returns the month as plan() shows it afterwards. Needs finance:write.
    */
   savePlan(save: { month: string; changes?: Array<{ category: string; cents: number | null }>; items?: PlanItemChange[] }): Promise<MonthPlan>;
-  /** Dashboard current-month spending forecast; who defaults to all (joint payments are included only in all). */
-  forecast(who?: "all" | "${PRIMARY_ID}" | "${SECONDARY_ID}"): Promise<{ month: string; days: number; todayDay: number; soFar: number; recordedDay: number; estimable: boolean; cone: Array<{ day: number; lo: number; mid: number; hi: number }>; scheduled: Array<{ day: number | null; brand: string; amount: number }>; previousMonth: string; previousActual: number[]; actual: number[]; pace: number; paths: number }>;
+  /** Dashboard current-month spending forecast; who defaults to all (all includes every configured owner). */
+  members(): Promise<{ members: Array<{id: string; label: string}>; joint: boolean; jointLabel?: string }>;
+  /** Add a ledger member with an immutable ID; does not grant login access. Needs finance:members. */
+  addMember(member: {id: string; label: string}): ReturnType<typeof finance.members>;
+  /** Change a display label without changing ledger ownership. Needs finance:members. */
+  renameMember(member: {id: string; label: string}): ReturnType<typeof finance.members>;
+  forecast(who?: "all" | Who): Promise<{ month: string; days: number; todayDay: number; soFar: number; recordedDay: number; estimable: boolean; cone: Array<{ day: number; lo: number; mid: number; hi: number }>; scheduled: Array<{ day: number | null; brand: string; amount: number }>; previousMonth: string; previousActual: number[]; actual: number[]; pace: number; paths: number }>;
   /** Map locations indexed by transaction loc. */
   places(): Promise<Record<string, { lat: number; lon: number; approx: boolean }>>;
   /** Dashboard data quality warnings, undated known gaps (including unconfirmed physical cash), model date, and oldest feed check. */
@@ -194,7 +214,7 @@ function itemConflict(saved: SavedPlan, items: ReadonlyArray<PlanItemChange>) {
 
 const monthEnd = (s: string) => (s.length === 7 ? `${s}-31` : s);
 
-function filtered(model: Model, f: Record<string, unknown> = {}) {
+function filtered(model: Model, f: Record<string, unknown>, owners: string[]) {
   const str = (k: string) => {
     const v = f[k];
     return typeof v === "string" ? v : undefined;
@@ -205,6 +225,7 @@ function filtered(model: Model, f: Record<string, unknown> = {}) {
     flow = str("flow"),
     category = str("category"),
     search = str("search")?.toLowerCase();
+  if (who && !owners.includes(who)) throw new Error("Unknown household owner");
   return model.txns.filter(
     (t) =>
       (!from || t.date >= from) &&
@@ -232,8 +253,20 @@ export function financeFunctions(
   const dashboard = () => {
     if (!dashboardAccess) throw new Error("Reconnect and consent again to access the expanded dashboard data and actions.");
   };
+  const roster = () => api.household?.() ?? Promise.resolve(household);
+  const changeMember = async (kind: "addMember" | "renameMember", input: unknown) => {
+    dashboard();
+    if (!scopes.includes(MEMBERS_WRITE)) throw new Error("Reconnect and allow finance:members.");
+    if (!api[kind]) throw new Error("Household management unavailable");
+    const result = await api[kind](checkedMember(input), email);
+    model = undefined;
+    return result;
+  };
   const fns = {
-    transactions: async (filter: unknown) => filtered(await load(), (filter ?? {}) as Record<string, unknown>),
+    members: async () => { dashboard(); return roster(); },
+    addMember: (input: unknown) => changeMember("addMember", input),
+    renameMember: (input: unknown) => changeMember("renameMember", input),
+    transactions: async (filter: unknown) => filtered(await load(), (filter ?? {}) as Record<string, unknown>, rosterOwners(await roster())),
     paymentLogos: async (merchants: unknown) => {
       dashboard();
       if (
@@ -291,8 +324,9 @@ export function financeFunctions(
     },
     forecast: async (who: unknown) => {
       dashboard();
-      if (who !== undefined && who !== "all" && who !== PRIMARY_ID && who !== SECONDARY_ID)
-        throw new Error(`who must be all, ${PRIMARY_ID}, or ${SECONDARY_ID}`);
+      const owners = rosterOwners(await roster());
+      if (who !== undefined && who !== "all" && (typeof who !== "string" || !owners.includes(who)))
+        throw new Error(`who must be all or a configured owner: ${owners.join(", ")}`);
       const [model, feeds] = await Promise.all([load(), api.feeds()]);
       return forecastFor({ model, feeds, logos: {}, checkedAt: null }, who ?? "all");
     },
@@ -324,7 +358,10 @@ export function financeFunctions(
     },
     setCategory: async (change: unknown) => {
       write();
-      const { target, category } = (change ?? {}) as { target?: unknown; category?: unknown };
+      const { target, category } = (change ?? {}) as {
+        target?: unknown;
+        category?: unknown;
+      };
       if (typeof target !== "string" || !/^(row|merchant):[^\p{Cc}]{1,200}$/u.test(target))
         throw new Error('target must be "row:<id>" or "merchant:<merchant>"');
       if (category !== null && (typeof category !== "string" || !/^[^\p{Cc}]{1,40}$/u.test(category.trim())))
@@ -340,7 +377,10 @@ export function financeFunctions(
       if (!Array.isArray(input) || input.length < 1 || input.length > 3) throw new Error("Expected one to three edits");
       const targets = new Set<string>();
       const changes: PaymentEdit[] = input.map((item: unknown) => {
-        const { target, category } = (item ?? {}) as { target?: unknown; category?: unknown };
+        const { target, category } = (item ?? {}) as {
+          target?: unknown;
+          category?: unknown;
+        };
         if (typeof target !== "string" || !/^(row|merchant|name):[^\p{Cc}]{1,200}$/u.test(target) || targets.has(target))
           throw new Error("Invalid or duplicate payment edit target");
         if (

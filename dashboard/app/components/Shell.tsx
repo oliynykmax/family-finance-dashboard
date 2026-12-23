@@ -1,9 +1,8 @@
-import { PRIMARY_ID, SECONDARY_ID } from "../domain/Identity.ts";
-import { memberLabels } from "#domain/MemberLabels.ts";
+import { MEMBER_IDS, OWNER_IDS, labelFor } from "../domain/Identity.ts";
 import { monthLabel } from "#domain/format.ts";
 import type { JSX } from "@solidjs/web";
 import { createMemo, For, Show } from "solid-js";
-import { type Member } from "#domain/Member.ts";
+import { type Member, memberLabel, nextMember } from "#domain/Member.ts";
 import { BrandIcon, CurrentTabIcon, PaymentsTabIcon, RefreshIcon, ThemeIcon } from "./Static.tsx";
 
 const hidden = (shown: boolean) => (shown ? undefined : true);
@@ -27,7 +26,7 @@ export const Topbar = (props: {
     <div class="in">
       <a class="brand" href="/">
         <BrandIcon />
-        <span>Family Finance</span>
+        <span>Finance Dashboard</span>
       </a>
       <span class="spacer" />
       <button
@@ -93,7 +92,11 @@ export interface Heading {
   readonly filters: boolean;
   readonly member: Member;
   // Planning's month, beside the title, with links to the months before and after it.
-  readonly months?: { readonly label: string; readonly previous: Link; readonly next: Link };
+  readonly months?: {
+    readonly label: string;
+    readonly previous: Link;
+    readonly next: Link;
+  };
 }
 
 export interface HeadingActions {
@@ -281,36 +284,41 @@ export const PageHeading = (props: { readonly heading: Heading; readonly on: Hea
     <p class="lead" id="coverage" hidden={hidden(props.heading.coverage !== null)}>
       {props.heading.coverage ?? ""}
     </p>
-    <div class="filters" id="filters" hidden={hidden(props.heading.filters)}>
-      <button
-        type="button"
-        class="member-cycle"
-        aria-label={`People: ${props.heading.member === "all" ? "Both" : props.heading.member === PRIMARY_ID ? memberLabels.member1 : props.heading.member === SECONDARY_ID ? memberLabels.member2 : "None"}. Change selection`}
-        onClick={() =>
-          props.on.pickedMember(props.heading.member === "all" ? PRIMARY_ID : props.heading.member === PRIMARY_ID ? SECONDARY_ID : "all")
+    <div class="filters" id="filters" hidden={hidden(props.heading.filters && OWNER_IDS.length > 1)}>
+      <Show
+        when={MEMBER_IDS.length > 2 || MEMBER_IDS.length === 1}
+        fallback={
+          <button
+            type="button"
+            class="member-cycle"
+            aria-label={`People: ${memberLabel(props.heading.member)}. Change selection`}
+            onClick={() => props.on.pickedMember(nextMember(props.heading.member))}
+          >
+            <span>{memberLabel(props.heading.member)}</span>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m7 10 5-5 5 5M7 14l5 5 5-5" />
+            </svg>
+          </button>
         }
       >
-        <span>
-          {props.heading.member === "all"
-            ? "Both"
-            : props.heading.member === PRIMARY_ID
-              ? memberLabels.member1
-              : props.heading.member === SECONDARY_ID
-                ? memberLabels.member2
-                : "None"}
-        </span>
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
+        <select
+          class="member-cycle"
+          aria-label="People"
+          value={props.heading.member}
+          onChange={(e) => props.on.pickedMember(e.currentTarget.value)}
         >
-          <path d="m7 10 5-5 5 5M7 14l5 5 5-5" />
-        </svg>
-      </button>
+          <option value="all">Everyone</option>
+          <For each={OWNER_IDS}>{(id) => <option value={id}>{labelFor(id)}</option>}</For>
+        </select>
+      </Show>
     </div>
   </div>
 );

@@ -1,9 +1,13 @@
-import { PRIMARY_ID, SECONDARY_ID } from "../app/domain/Identity.ts";
+import { validMemberId } from "../app/domain/Identity.ts";
 import { z } from "zod";
 import { type MerchantCall, parseMerchantCall } from "./merchant-enrichment.ts";
 
 // Operator-configured service identity; disabled by default. The private key never lives here.
-export type AdapterIdentity = { publicKey: JsonWebKey; audience: string; expiresAt: number };
+export type AdapterIdentity = {
+  publicKey: JsonWebKey;
+  audience: string;
+  expiresAt: number;
+};
 export const dotPath = "/api/dot-adapter";
 const encoder = new TextEncoder();
 const json = (body: object, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -47,7 +51,7 @@ export function buildDotCall(name: string, args: Record<string, unknown>) {
         .strictObject({
           from: date.optional(),
           to: date.optional(),
-          who: z.enum([PRIMARY_ID, SECONDARY_ID, "joint"]).optional(),
+          who: z.string().refine((id) => id === "joint" || validMemberId(id)).optional(),
           flow: z.enum(["expense", "income", "transfer", "offset"]).optional(),
           category: text(100).optional(),
           search: text(100).optional(),

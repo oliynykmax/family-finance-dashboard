@@ -7,5 +7,7 @@ const labels = join(root, "dashboard/member-labels.local.json");
 if (!(await Bun.file(labels).exists())) await copyFile(join(root, "dashboard/member-labels.example.json"), labels);
 const identities = join(root, "dashboard/member-ids.local.ts");
 if (!(await Bun.file(identities).exists())) await copyFile(join(root, "dashboard/member-ids.example.ts"), identities);
+const household = join(root, "dashboard/members.local.toml");
+if (!(await Bun.file(household).exists())) await copyFile(join(root, "dashboard/members.example.toml"), household);
 await mkdir(join(root, "rules.local"), { recursive: true });
-console.log("Instance configuration: dashboard/instance.local.json. Complete it before deployment.");
+if (!process.argv.includes("--quiet")) console.log("Instance configuration: dashboard/instance.local.json. Complete it before deployment.");

@@ -1,3 +1,4 @@
+import type { ResolvedHousehold } from "../app/domain/Identity.ts";
 import { readDeletedQuery } from "./deleted.ts";
 
 export const merchantProfilesQuery = "SELECT merchant, brand, domain, category, icon FROM merchant_enrichment WHERE state = 'enriched'";
@@ -15,7 +16,7 @@ export const dataQueries = [
 type Rows = ReadonlyArray<Record<string, unknown>>;
 
 /** The /api/data body from the answers to `dataQueries`. */
-export function dataBody([rows, feeds, edits, deleted, logos, profiles]: ReadonlyArray<Rows>): string {
+export function dataBody([rows, feeds, edits, deleted, logos, profiles]: ReadonlyArray<Rows>, roster?: ResolvedHousehold): string {
   const fs = feeds as ReadonlyArray<{ f: string; checked_at: string | null }>;
   // The oldest feed's check, so one bank answering does not hide another that has not been read for hours.
   const checkedAt = fs.some((f) => !f.checked_at)
@@ -24,6 +25,6 @@ export function dataBody([rows, feeds, edits, deleted, logos, profiles]: Readonl
   // Rows are stored as JSON text; joining them avoids parsing ~2,000 rows per request.
   return (
     `{"rows":[${(rows as ReadonlyArray<{ row: string }>).map((r) => r.row).join(",")}],"feeds":[${fs.map((f) => f.f).join(",")}],"checkedAt":${JSON.stringify(checkedAt)},` +
-    `"edits":[${(edits as ReadonlyArray<{ e: string }>).map((r) => r.e).join(",")}],"deleted":${JSON.stringify(deleted)},"merchantProfiles":${JSON.stringify(profiles)},"merchantLogos":${JSON.stringify(logos)}}`
+    `"edits":[${(edits as ReadonlyArray<{ e: string }>).map((r) => r.e).join(",")}],"deleted":${JSON.stringify(deleted)},"merchantProfiles":${JSON.stringify(profiles)},"merchantLogos":${JSON.stringify(logos)}${roster ? `,"household":${JSON.stringify(roster)}` : ""}}`
   );
 }

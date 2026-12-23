@@ -1,8 +1,14 @@
+import { household, rosterLabel, rosterOwners } from "../app/domain/Identity.ts";
 import type { Model, Transaction } from "../app/domain/contracts.ts";
 import type { financeFunctions } from "./mcp-code.ts";
 
 type Finance = ReturnType<typeof financeFunctions>;
-type Payment = Partial<Transaction> & { id: string; unresolved?: boolean; deletedAt?: string; pair?: [string, string, number] };
+type Payment = Partial<Transaction> & {
+  id: string;
+  unresolved?: boolean;
+  deletedAt?: string;
+  pair?: [string, string, number];
+};
 export type PaymentsFilter = {
   search: string;
   type: string;
@@ -349,7 +355,8 @@ export async function analytics(
   return out;
 }
 
-export async function snapshot(finance: Pick<Finance, "plan" | "transactions" | "netWorth" | "accounts" | "dataStatus">) {
+export async function snapshot(finance: Pick<Finance, "plan" | "transactions" | "netWorth" | "accounts" | "dataStatus"> & Partial<Pick<Finance, "members">>) {
+  const roster = await finance.members?.() ?? household;
   const p = await finance.plan(undefined);
   const rows = await finance.transactions(undefined);
   const w = await finance.netWorth();
@@ -372,6 +379,7 @@ export async function snapshot(finance: Pick<Finance, "plan" | "transactions" | 
       t.flow,
     ]);
   return {
+    members: rosterOwners(roster).map((id) => ({ id, label: rosterLabel(roster, id) })),
     month: p.month,
     income,
     plan: p.total,

@@ -8,14 +8,14 @@
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101010" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Family finance" />
+    <meta name="apple-mobile-web-app-title" content="Finance Dashboard" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/apple-touch.png" />
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23257de0%27/%3E%3Cpath d=%27M7 23V15M13 23V9M19 23V13M25 23V6%27 stroke=%27%23fff%27 stroke-width=%273.2%27 stroke-linecap=%27round%27/%3E%3C/svg%3E"
     />
-    <title>Family finance</title>
+    <title>Finance Dashboard</title>
     <script>
       // The data loads start here, while the app's bundle downloads. The app takes each response once (app/queries/DashboardData.ts).
       window.firstLoads = {};
@@ -3262,18 +3262,7 @@
             link.querySelector(".sr-only").textContent = (by < 0 ? "Previous month, " : "Next month, ") + text;
           }
         }
-        let member = "all";
-        try {
-          shell.querySelector("#privacy").setAttribute("aria-checked", String(localStorage.getItem("ff-private-mode") === "true"));
-          member = JSON.parse(localStorage.getItem("ff-state") || "{}").member;
-        } catch {}
-        if (!["member1", "member2", "none"].includes(member)) member = "all";
-        const cycle = shell.querySelector(".member-cycle");
-        if (cycle) {
-          const label = { all: "Both", max: "Member A", member2: "Member B", none: "None" }[member];
-          cycle.querySelector("span").textContent = label;
-          cycle.setAttribute("aria-label", `People: ${label}. Change selection`);
-        }
+        try { shell.querySelector("#privacy").setAttribute("aria-checked", String(localStorage.getItem("ff-private-mode") === "true")); } catch {}
         // The app adds its page in one go, so the copy goes before the browser draws both.
         new MutationObserver((changes, observer) => {
           if (!changes.some((change) => [...change.addedNodes].some((node) => node.nodeType === 1 && node.nodeName !== "SCRIPT"))) return;
@@ -3281,7 +3270,16 @@
           observer.disconnect();
         }).observe(document.body, { childList: true });
         // The bundle downloads meanwhile and runs once this page is on screen, as a phone would otherwise run it first.
-        const start = () => import(document.getElementById("app").href);
+        const start = async () => {
+          try {
+            const response = await window.firstLoads["/api/data"];
+            if (response.ok) {
+              window.firstData = response.json();
+              globalThis.__financeHousehold = (await window.firstData).household;
+            }
+          } catch {}
+          return import(document.getElementById("app").href);
+        };
         const ready = () => {
           if (document.hidden) start();
           else requestAnimationFrame(() => setTimeout(start));
