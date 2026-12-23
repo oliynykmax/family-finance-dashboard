@@ -13,7 +13,7 @@ Back up your instance configuration, local overrides and signing files in a priv
 - The original Android signing key and its password, separately and securely.
 - D1 data and schema, plus the required KV data and secret bindings. Export sensitive backups to a protected directory; never put them in a release or a CI artifact.
 
-Record a current D1 [Time Travel bookmark](https://developers.cloudflare.com/d1/reference/time-travel/) and a separate database export. Time Travel is time-limited and applies to D1 only, not KV, secrets or Worker code. Check [D1 export and import](https://developers.cloudflare.com/d1/best-practices/import-export-data/) for an export and isolated restore. Retain both independent recovery paths.
+Record a current D1 [Time Travel bookmark](https://developers.cloudflare.com/d1/reference/time-travel/) and a separate database export. Time Travel is time-limited and applies to D1 only, not KV, secrets or Worker code. Use the [guarded backup and restore commands](data-portability.md#back-up-d1) to create a checksummed export and rehearse it on isolated local D1. Retain both independent recovery paths.
 
 Rehearse the new release and migration on a separate, access-protected instance with disposable resources and fictional data. Test the previous version against the migrated schema too. Disable real bank feeds and webhooks on the test instance. If a migration is not reversible, plan recovery before touching production.
 
@@ -56,7 +56,7 @@ CI=true CLOUDFLARE_ACCOUNT_ID="$EXPECTED_ACCOUNT_ID" FINANCE_CUTOVER_ACTIVE=true
 
 Set `EXPECTED_ACCOUNT_ID` to the verified local instance account and provide the scoped deploy token through the environment or a secret manager. The scripts reject mismatched configured account IDs. Do not pass secrets as shell arguments or replace provider sessions unless the release requires it.
 
-Verify anonymous `/api/data` denies access, allowed users can sign in and the correct household, recent transactions, balance, edits, budgets and MCP reads still work. Compare representative totals and row counts to the pre-upgrade baseline. Resume feeds and writes only after verifying the deployment.
+Use the [disposable deployment smoke guide](disposable-deployment-smoke.md) before verifying production. Verify anonymous `/api/data` denies access, allowed users can sign in and the correct household, recent transactions, balance, edits, budgets and MCP reads still work. Compare representative totals and row counts to the pre-upgrade baseline. Resume feeds and writes only after verifying the deployment.
 
 For Android, [rebuild and test](../android/README.md) with the existing package ID and signing key, increment the app version, and check login, payments and offline relaunch before enabling the update. Do not publish CI's temporary signing key or APK. Keep the previous release metadata and signed APK privately for recovery; Android upgrades require monotonically increasing `versionCode`, so an app rollback needs a new, higher version signed with the same key.
 
