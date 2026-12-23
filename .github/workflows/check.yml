@@ -86,5 +86,6 @@ jobs:
           openssl rand -hex 24 > "$keydir/pass"
           chmod 600 "$keydir/pass"
           keytool -genkeypair -keystore "$keydir/debug.p12" -storepass:file "$keydir/pass" -keypass:file "$keydir/pass" -alias smoke -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Local CI'
-          FINANCE_ANDROID_HOST=finance.example.test FINANCE_ANDROID_PACKAGE=org.example.finance.test FINANCE_ANDROID_KEYSTORE="$keydir/debug.p12" FINANCE_ANDROID_PASSFILE="$keydir/pass" ./build.sh
+          export FINANCE_ANDROID_HOST=finance.example.test FINANCE_ANDROID_PACKAGE=org.example.finance.test
+          FINANCE_ANDROID_KEYSTORE="$keydir/debug.p12" FINANCE_ANDROID_PASSFILE="$keydir/pass" ./build.sh
           ./asset-links.sh dist/FamilyFinance.apk
