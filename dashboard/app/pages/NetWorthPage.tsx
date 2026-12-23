@@ -1,3 +1,5 @@
+import { rawEur } from "../domain/format.ts";
+import { reporting } from "../../core/reporting.ts";
 import { PRIMARY_ID, OWNER_IDS, MEMBER_IDS, household, accountFor } from "../domain/Identity.ts";
 import { createMemo, For, Show } from "solid-js";
 import type { Owner } from "#domain/contracts.ts";
@@ -17,7 +19,7 @@ const FEEDS: Readonly<Record<string, Owner>> = {
   op: PRIMARY_ID,
   t212: PRIMARY_ID,
   bybit: PRIMARY_ID,
-  ...Object.fromEntries(MEMBER_IDS.flatMap((id) => ["nordea", "revolut", "monobank", "op"].map((p) => [accountFor(p, id), id]))),
+  ...Object.fromEntries(MEMBER_IDS.flatMap((id) => ["nordea", "revolut", "monobank", "op", "t212", "bybit"].map((p) => [accountFor(p, id), id]))),
   ...(household.joint ? { revolut_joint: "joint" } : {}),
 };
 const ORDER = Object.keys(FEEDS);
@@ -33,7 +35,7 @@ function AccountIcon(props: { readonly feed: string; readonly domain: string; re
   return (
     <span class="account-mark" aria-hidden="true">
       {props.masked || props.feed !== "cash" ? <NetWorthTabIcon /> : <BrandIcon />}
-      <Show when={!props.masked && props.feed === "bybit"}>
+      <Show when={!props.masked && (props.feed === "bybit" || props.feed.startsWith("bybit_"))}>
         <svg class="account-artwork" viewBox="0 0 24 24">
           <path d="M0 0h24v24H0z" fill="#20232b" />
           <path
@@ -43,7 +45,7 @@ function AccountIcon(props: { readonly feed: string; readonly domain: string; re
           <path d="M19 5h2v13.6h-2z" fill="#f7a600" />
         </svg>
       </Show>
-      <Show when={!props.masked && props.feed !== "bybit" && props.domain}>
+      <Show when={!props.masked && props.feed !== "bybit" && !props.feed.startsWith("bybit_") && props.domain}>
         <img
           class="account-artwork"
           src={`/logos/${encodeURIComponent(props.domain)}.png`}
@@ -58,7 +60,7 @@ function AccountIcon(props: { readonly feed: string; readonly domain: string; re
 }
 
 const DAY = 24 * 60 * 60 * 1000;
-const day = dateFormat({ day: "numeric", month: "short", timeZone: "Europe/Helsinki" });
+const day = dateFormat({ day: "numeric", month: "short", timeZone: reporting.timeZone });
 
 // Only a balance older than a day says when it's from.
 const asOf = (at: string, now: number) => {
@@ -68,7 +70,7 @@ const asOf = (at: string, now: number) => {
 
 const money = new Map<string, Intl.NumberFormat>();
 function inCurrency(value: number, currency: string): Amount {
-  if (currency === "EUR") return amount(value, 2);
+  if (currency === "EUR") return amountOf(rawEur(value, 2), value);
   let format = money.get(currency);
   if (!format) {
     try {
@@ -208,7 +210,7 @@ export function NetWorthPage(props: PageProps) {
                                   </div>
                                   <div class={row.amount < 0 ? "tt neg" : "tt"}>
                                     <Dual a={inCurrency(row.amount, row.currency)} />
-                                    {row.currency === "EUR" ? null : (
+                                    {row.currency === "EUR" && reporting.currency === "EUR" ? null : (
                                       <div class="st">
                                         <Dual a={amount(row.eur, 2)} />
                                       </div>

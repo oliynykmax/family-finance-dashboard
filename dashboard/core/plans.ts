@@ -1,3 +1,4 @@
+import { reportingMonth } from "./reporting.ts";
 // The monthly spending plan as the Worker, the dev server and the Planning page exchange it. Amounts are whole cents.
 
 import { Option, Schema } from "effect";
@@ -29,8 +30,8 @@ const decodeSave = Schema.decodeUnknownOption(
 );
 export const isMonth = Schema.is(Month);
 
-/** The calendar month in Helsinki. Its plan and the plans of the months after it can change; earlier ones are kept as they were. */
-export const helsinkiMonth = (now = new Date()) => now.toLocaleDateString("sv-SE", { timeZone: "Europe/Helsinki" }).slice(0, 7);
+/** The current calendar month in the reporting zone. Its plan and the plans of the months after it can change; earlier ones are kept as they were. */
+export const helsinkiMonth = reportingMonth;
 
 export type PlanSave =
   | {

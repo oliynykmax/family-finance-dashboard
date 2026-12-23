@@ -1,3 +1,4 @@
+import { reporting } from "../../../core/reporting.ts";
 import { ownerColor, ownerInk } from "../../domain/Identity.ts";
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
@@ -384,9 +385,9 @@ function Editor(props: {
         <div class="ed-body">
           <div class="ed-card">
             <div class="ed-amount" id="ed-amount">
-              {formatAmounts(props.masked).eur(amount(), Number.isInteger(amount()) ? 0 : 2)}
+              {formatAmounts(props.masked).eur(amount(), Number.isInteger(amount()) && reporting.currency === "EUR" ? 0 : 2)}
             </div>
-            <p class="ed-orig" id="ed-orig" hidden={hidden(props.t.currency !== "EUR")}>
+            <p class="ed-orig" id="ed-orig" hidden={hidden(props.t.currency !== "EUR" || reporting.currency !== "EUR")}>
               {`Charged ${formatAmounts(props.masked).mask(original(), `${count(original())} ${props.t.currency}`)}`}
             </p>
             <div class="ed-type">
@@ -607,7 +608,7 @@ function Editor(props: {
           </span>
           <h3 id="ed-confirm-title">Delete this payment?</h3>
           <p id="ed-confirm-what">
-            {`${props.t.brand} · ${formatAmounts(props.masked).eur(amount(), Number.isInteger(amount()) ? 0 : 2)} · ${longDay(props.t.date, true)}`}
+            {`${props.t.brand} · ${formatAmounts(props.masked).eur(amount(), Number.isInteger(amount()) && reporting.currency === "EUR" ? 0 : 2)} · ${longDay(props.t.date, true)}`}
           </p>
           <p class="x">Gone from every total. Your bank keeps it.</p>
           <button

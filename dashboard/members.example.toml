@@ -6,3 +6,9 @@ members = []
 # [[members]]
 # id = "alex"                 # stable ledger ID; do not rename after import
 # label = "Alex"              # display name; can change freely
+
+# Instance-wide presentation. The underlying ledger and every plan remain EUR.
+# [reporting]
+# currency = "USD"
+# eurRate = 1.10              # explicit fixed units per EUR; NOT a live rate
+# timeZone = "America/New_York"

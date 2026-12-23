@@ -1,3 +1,4 @@
+import { reporting } from "../core/reporting.ts";
 import { household, rosterOwners, type HouseholdMember, type ResolvedHousehold } from "../app/domain/Identity.ts";
 import { forecastFor } from "../app/domain/Forecast.ts";
 import type { Deletion, Model } from "../app/domain/contracts.ts";
@@ -96,8 +97,8 @@ interface PlanCategory {
 }
 interface MonthPlan {
   month: string;              // YYYY-MM
-  today: string;              // Helsinki date the actuals run up to
-  editable: boolean;          // false for months before the current Helsinki month
+  today: string;              // reporting date the actuals run up to
+  editable: boolean;          // false for months before the current reporting month
   unit: "cents";
   categories: PlanCategory[]; // dashboard order, then other categories with a plan, item or spending
   total: { planned: number | null; actual: number; left: number | null; unplanned: number }; // each category counted once
@@ -114,6 +115,8 @@ interface Filter {
   search?: string;         // case-insensitive, in brand, counterparty, merchant and note
 }
 declare const finance: {
+  /** Instance reporting configuration; currency conversion is an explicitly configured fixed rate, not historical FX. */
+  reporting(): Promise<{ currency: string; eurRate: number; timeZone: string; baseCurrency: "EUR" }>;
   /** Categorized payments, oldest first, with the dashboard's category edits applied. Payments deleted in the dashboard are left out everywhere. */
   transactions(filter?: Filter): Promise<Transaction[]>;
   /** Base64-encoded payment logos, keyed by exact merchant; at most 18 keys per call. */
@@ -128,10 +131,10 @@ declare const finance: {
   subscriptions(): Promise<Array<{ brand: string; owner: Who; category: string; amount: number; first: string; last: string; charges: number; active: boolean }>>;
   /** Latest complete snapshot. transit is an estimate included in total and each history day's eur; snapshotAt may be stale if a transfer or feed is uncertain. Physical cash with an effective date is an opening balance, not a transaction. Undated cash amounts are placeholders. */
   netWorth(): Promise<{ total: number | null; accounts: Array<{ feed: string; currency: string; amount: number; eur: number; part?: "cash" | "investments" | "savings"; asOf: string }>; history: Array<{ day: string; eur: number; transit: number }>; transit: number; snapshotAt: string | null; unavailable: number }>;
-  /** The dashboard's Planning page for one month (default: the current Helsinki month), in cents, for the whole household. */
+  /** The dashboard's Planning page for one month (default: the current reporting month), in cents, for the whole household. */
   plan(month?: string): Promise<MonthPlan>;
   /**
-   * Change a month's plan like the Planning page, in one atomic save. Only the current Helsinki month or later can change.
+   * Change a month's plan like the Planning page, in one atomic save. Only the current reporting month or later can change.
    * changes set a category's own amount (cents: null clears it); items add, edit or remove named items. Each category and
    * each item id at most once per call, at least one change in all, amounts whole nonnegative cents. To edit or remove an
    * item, pass the id plan() gave it with its category. A new item needs a new id of 8 to 64 letters, digits or hyphens
@@ -170,7 +173,7 @@ export const DESCRIPTION = `Self-hosted household finances: categorized bank pay
 
 Write an async arrow function in JavaScript (not TypeScript) that uses the \`finance\` API below and returns a small JSON value. Do the filtering and totals inside the function, and return only what you need: the full history is a few thousand payments. console.log output is returned too. The code has no network access.
 
-Spending in a period is -sum(amount) over flow "expense"; income is sum(amount) over flow "income". Refunds are negative expenses in the shop's category. Dates are in the dashboard time zone.
+Spending in a period is -sum(amount) over flow "expense"; income is sum(amount) over flow "income". Refunds are negative expenses in the shop's category. Ledger amounts are EUR (plan cents are euro cents). Reporting display conversions do not alter ledger values. Use finance.reporting() to inspect the reporting configuration. Date-only statement rows preserve bank dates.
 
 ${TYPES}
 
@@ -287,6 +290,7 @@ export function financeFunctions(
         return category ? { name, value, category } : { name, value };
       });
     },
+    reporting: () => { dashboard(); return Promise.resolve({ ...reporting, baseCurrency: "EUR" as const }); },
     categories: async () => {
       const m = await load();
       return { spending: m.spending, income: m.income };

@@ -1,3 +1,4 @@
+import { reporting } from "../../core/reporting.ts";
 // Forecast remaining household spending from calendar-aligned blocks of past daily totals, after accounting for monthly bills.
 import { counts, type Member } from "./Member.ts";
 import type { DashboardData, Model, Transaction } from "./contracts.ts";
@@ -457,7 +458,7 @@ export function forecastOf(
   };
 }
 
-const helsinkiDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Helsinki" });
+const helsinkiDay = new Intl.DateTimeFormat("sv-SE", { timeZone: reporting.timeZone });
 type ForecastCache = { coverage: Map<string, string>; byMember: Map<Member, Forecast> };
 const kept = new WeakMap<Model, ForecastCache>();
 const byView = new WeakMap<DashboardData, ForecastCache>();

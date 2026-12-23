@@ -1,3 +1,4 @@
+import { reporting } from "../core/reporting.ts";
 import type { FeedRow } from "../core/feeds.ts";
 import type { Balance } from "../app/domain/NetWorth.ts";
 
@@ -34,7 +35,7 @@ export function reconcileTransit(
     return owners?.length === 1 && owners[0] !== r.account ? owners[0] : undefined;
   };
   const canObserve = (from: string, to: string) => fresh.has(from) && fresh.has(to);
-  const helsinkiDay = new Date(at).toLocaleDateString("sv-SE", { timeZone: "Europe/Helsinki" });
+  const helsinkiDay = new Date(at).toLocaleDateString("sv-SE", { timeZone: reporting.timeZone });
   const today = Date.parse(helsinkiDay + "T00:00:00Z");
   const recent = rows.filter((r) => {
     const day = Date.parse(r.date + "T00:00:00Z");

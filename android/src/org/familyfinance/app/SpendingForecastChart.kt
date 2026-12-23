@@ -57,7 +57,6 @@ internal class SpendingForecastChart(
     private val stroke = Path()
     private val dash = DashPathEffect(floatArrayOf(a.dp(5f).toFloat(), a.dp(4f).toFloat()), 0f)
     private val dots = DashPathEffect(floatArrayOf(a.dp(1f).toFloat(), a.dp(4f).toFloat()), 0f)
-    private val axisFormat = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 0 }
 
     init {
         contentDescription = if (unequalComparison) "Cumulative spending by progress through each month" else "Cumulative spending by day"
@@ -67,7 +66,7 @@ internal class SpendingForecastChart(
         values.optDouble(i).takeIf(Double::isFinite)?.let { Point(i + 1, it) }
     }
 
-    private fun left() = a.dp(54f).toFloat()
+    private fun left() = a.dp(if (a.reporting().currency == "EUR") 54f else 76f).toFloat()
     private fun right() = width - a.dp(11f).toFloat()
     private fun x(day: Int, days: Int = monthLength) = left() + (right() - left()) * monthProgress(day, days)
     private fun y(value: Double) = a.dp(12f) + (height - a.dp(36f)) * ((topValue - value) / (topValue - bottomValue)).toFloat()
@@ -129,8 +128,7 @@ internal class SpendingForecastChart(
             canvas.drawLine(left(), at, right(), at, pen)
             fill(a.muted)
             pen.textAlign = Paint.Align.RIGHT
-            val money = axisFormat.format(kotlin.math.abs(value))
-            canvas.drawText(if (value < 0) "−€" + money else "€" + money, left() - a.dp(6f), at + a.dp(4f), pen)
+            canvas.drawText(a.reporting().money(value, 0), left() - a.dp(6f), at + a.dp(4f), pen)
         }
         fill(a.muted)
         pen.textAlign = Paint.Align.CENTER

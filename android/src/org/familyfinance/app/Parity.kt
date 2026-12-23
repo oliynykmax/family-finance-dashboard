@@ -70,7 +70,7 @@ internal class Parity(private val a: MainActivity) {
     private var plan: JSONObject? = null
     private var options: JSONObject? = null
     private val payments = ArrayList<PaymentRow>()
-    private val paymentDayLabels = PaymentDayLabels()
+    private val paymentDayLabels = PaymentDayLabels(zone = { a.reporting().zone })
     private val paymentIds = HashSet<String>()
     private var payLoading = false
     private var payFailed = false
@@ -1601,7 +1601,7 @@ internal class Parity(private val a: MainActivity) {
         choices(title, vals, labels, open)
     }
 
-    private fun helsinkiToday() = LocalDate.now(ZoneId.of("Europe/Helsinki")).toString()
+    private fun helsinkiToday() = a.reporting().today()
 
     private fun loadAnalytics(m: String?, key: String) {
         analyticKey = key

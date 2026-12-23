@@ -1,3 +1,4 @@
+import { PRIMARY_ID } from "../app/domain/Identity.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { fromBybitCard } from "../core/feeds.ts";
@@ -42,7 +43,7 @@ const signedQuery = async (credentials: Credentials, signal: AbortSignal) => {
   };
 };
 
-export const bybitBalance = (credentials: Credentials) =>
+export const bybitBalance = (credentials: Credentials, feed = "bybit") =>
   Effect.tryPromise({
     try: async (signal) => {
       const query = await signedQuery(credentials, signal);
@@ -74,7 +75,7 @@ export const bybitBalance = (credentials: Credentials) =>
       }
       return balances;
     },
-    catch: () => new BankError({ feed: "bybit", message: "Bybit balance or spot prices unavailable" }),
+    catch: () => new BankError({ feed, message: "Bybit balance or spot prices unavailable" }),
   });
 
 const FundingHistory = Schema.Struct({
@@ -98,7 +99,7 @@ const FundingHistory = Schema.Struct({
 const decodeHistory = Schema.decodeUnknownSync(FundingHistory);
 const week = 7 * 86400;
 
-export const bybitCardHistory = (credentials: Credentials, since: string) =>
+export const bybitCardHistory = (credentials: Credentials, since: string, feed = "bybit", owner = PRIMARY_ID) =>
   Effect.tryPromise({
     try: async (signal): Promise<FeedRows> => {
       const query = await signedQuery(credentials, signal);
@@ -123,13 +124,13 @@ export const bybitCardHistory = (credentials: Credentials, since: string) =>
               reference: entry.currcCursor,
               timestamp: entry.createTime,
               amount: Math.abs(entry.txnAmt) * (purchase ? -1 : 1),
-            });
+            }, feed, owner);
             rows.set(row.id, row);
           }
           cursor = result.nextPageCursor;
         } while (cursor);
       }
-      return { feed: "bybit", accounts: ["bybit"], rows: [...rows.values()] };
+      return { feed, accounts: [feed], rows: [...rows.values()] };
     },
-    catch: () => new BankError({ feed: "bybit", message: "Bybit funding history unavailable" }),
+    catch: () => new BankError({ feed, message: "Bybit funding history unavailable" }),
   });

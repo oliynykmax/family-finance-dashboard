@@ -82,7 +82,7 @@ export const INCOME = [
 const FAMILY: ReadonlyArray<readonly [RegExp, string]> = [
   [/^monobank$/, "self"],
   [/pocket|savings|flexible cash funds|^exchanged to|^open banking top-up$/, "self"],
-  [/^bybit eu gmbh$/, PRIMARY_ID],
+  [/^bybit eu gmbh$/, "bybit"],
   [/^fxflat bank$|^trading eu gmbh|^adyen|^jp morgan bank deposit$/, "t212"],
 ];
 
@@ -116,6 +116,10 @@ export function accountCatalog(roster: ResolvedHousehold = household): Readonly<
     nordea(secondary);
     monobank(secondary);
     op(secondary);
+  }
+  for (const id of ids.slice(1)) {
+    accounts[accountFor("t212", id)] = [`Trading 212 card (${labelFor(id)})`, "Trading 212", "Card", "trading212.com"];
+    accounts[accountFor("bybit", id)] = [`Bybit EU (${labelFor(id)})`, "Bybit EU", "Exchange", "bybit.eu"];
   }
   for (const id of ids.slice(2)) {
     revolut(id);
@@ -155,10 +159,11 @@ const field = (r: Row, k: string): unknown => (r as Record<string, unknown>)[k];
 const matches = (r: Row, want: Match) => Object.entries(want).every(([k, v]) => field(r, k) === v);
 
 export function familyPeer(
-  row: Pick<RawRow, "account" | "kind" | "merchant">,
+  row: Pick<RawRow, "account" | "kind" | "merchant"> & Partial<Pick<RawRow, "owner">>,
   aliases: Readonly<Record<string, string>> = {},
   patterns: ReadonlyArray<{ pattern: string; peer: string }> = [],
   owners: readonly string[] = OWNER_IDS,
+  accounts: ReadonlySet<string> = new Set(),
 ): string | null {
   const alias = Object.hasOwn(aliases, row.merchant) ? aliases[row.merchant] : undefined;
   if (alias && [...owners, "self", "cash"].includes(alias)) return alias;
@@ -173,7 +178,11 @@ export function familyPeer(
   if ((row.account === "op" || row.account.startsWith("op_")) && row.kind === "CASH DEPOSIT") return "cash";
   for (const [pat, peer] of FAMILY) {
     if (pat.test(row.merchant)) {
-      if (peer === "t212") return row.account !== "t212" ? PRIMARY_ID : "self";
+      if (peer === "t212" || peer === "bybit") {
+        if ((peer === "t212" && row.account === "t212") || row.account.startsWith(peer + "_") ||
+            (row.owner && accounts.has(accountFor(peer, row.owner)))) return "self";
+        return PRIMARY_ID;
+      }
       return peer;
     }
   }
@@ -203,6 +212,7 @@ function classify(
     category: string;
   }> = [],
   owners: readonly string[] = OWNER_IDS,
+  accounts: ReadonlySet<string> = new Set(),
 ) {
   if (
     row.source === "api" &&
@@ -214,7 +224,7 @@ function classify(
     Object.assign(row, { flow: "transfer", category: "Transfer", peer: "", confidence: "high", note: "Revolut internal transfer" });
     return;
   }
-  const peer = familyPeer(row, aliases, patterns, owners);
+  const peer = familyPeer(row, aliases, patterns, owners, accounts);
   if (peer) {
     Object.assign(row, { flow: "transfer", peer: peer === row.owner ? "self" : peer, category: "Transfer" });
     return;
@@ -233,11 +243,11 @@ function classify(
     const near = nearestKnown(row.merchant, cats);
     if (near) c = { ...cats[near], confidence: "medium", via: near };
   }
-  if (row.account === "bybit" && row.kind === "Card refund" && !c)
+  if ((row.account === "bybit" || row.account.startsWith("bybit_")) && row.kind === "Card refund" && !c)
     c = { category: "Other spending", confidence: "unknown", note: "Bybit Card refund" };
-  if (row.account === "t212" && row.kind === "Interest on cash")
+  if ((row.account === "t212" || row.account.startsWith("t212_")) && row.kind === "Interest on cash")
     c = { category: "Interest & rewards", confidence: "high", note: "Trading 212 interest" };
-  if (row.account === "t212" && row.kind === "Free equity shares")
+  if ((row.account === "t212" || row.account.startsWith("t212_")) && row.kind === "Free equity shares")
     c = { category: "Interest & rewards", confidence: "high", note: "Trading 212 promo shares" };
   if (row.kind === "ATM WITHDRAWAL") c = { category: "Cash withdrawal", confidence: "high", note: "ATM" };
   const suggested = suggestions[row.merchant];
@@ -422,7 +432,7 @@ function isCard(r: Row) {
   return (
     (a === accountFor("revolut", LEGACY_SECONDARY_ID) && r.details.includes("| Card")) ||
     (a.startsWith("revolut_") && r.kind === "Merchant") ||
-    ((a === "t212" || a.startsWith("nordea_")) && r.kind === "Card purchase") ||
+    ((a === "t212" || a.startsWith("t212_") || a.startsWith("nordea_")) && r.kind === "Card purchase") ||
     ((a === "op" || a.startsWith("op_")) && r.kind === "CARD PAYMENT")
   );
 }
@@ -628,6 +638,7 @@ export function buildModel(
   const problems: string[] = [];
   const { rows: all, aliases } = cutOver(raw, rules.merchants);
   const merchantNames = new Map(edits.filter((e) => e.target.startsWith("name:")).map((e) => [e.target.slice(5), e.category]));
+  const knownAccounts = new Set(all.map((r) => r.account));
   for (const r of all) {
     if (r.account === "cash") {
       Object.assign(r, r.amount < 0 ? { flow: "transfer", category: "Transfer" } : { flow: "income", category: "Wedding gifts" }, {
@@ -636,7 +647,7 @@ export function buildModel(
         note: "Manual category",
       });
     } else
-      classify(r, rules.merchants, suggestions, merchantNames.get(r.id), rules.transferAliases, rules.transferPatterns, rules.incomeEvents, owners);
+      classify(r, rules.merchants, suggestions, merchantNames.get(r.id), rules.transferAliases, rules.transferPatterns, rules.incomeEvents, owners, knownAccounts);
   }
   for (const r of all) {
     if ((r.account === "op" || r.account.startsWith("op_")) && r.kind === "CASH DEPOSIT")

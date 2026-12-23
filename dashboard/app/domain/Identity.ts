@@ -20,7 +20,7 @@ export function resolveHousehold(
 ): ResolvedHousehold {
   if (
     !input ||
-    Object.keys(input).some((key) => !["members", "joint", "jointLabel"].includes(key)) ||
+    Object.keys(input).some((key) => !["members", "joint", "jointLabel", "reporting"].includes(key)) ||
     !Array.isArray(input.members) ||
     (input.joint !== undefined && typeof input.joint !== "boolean") ||
     (input.jointLabel !== undefined &&

@@ -53,7 +53,6 @@ import kotlin.math.min
 
 internal class MainActivity : Activity() {
     val ui: Handler = Handler(Looper.getMainLooper())
-    private val currency: NumberFormat = NumberFormat.getCurrencyInstance(Locale.US)
     private val tabs = arrayOf<String?>("Analytics", "Payments", "Net worth", "Planning")
     private val tabIcons = arrayOf<String?>("calendar", "list", "landmark", "target")
     private var regular: Typeface? = null
@@ -116,7 +115,6 @@ internal class MainActivity : Activity() {
         vault = Vault(this)
         paymentsVault = PaymentsVault(this)
         loginVault = Vault(this, "android-sign-in.v1", "finance-login-v1")
-        currency.setCurrency(Currency.getInstance("EUR"))
         privateMode = getPreferences(MODE_PRIVATE).getBoolean("hide", false)
         appearanceMode = getPreferences(MODE_PRIVATE).getInt("theme", 0)
         if (state != null) {
@@ -553,13 +551,15 @@ internal class MainActivity : Activity() {
     fun updateStatus() {
         if (status == null) return
         val stamp = if (fetched > 0) DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
-            .withZone(ZoneId.of("Europe/Helsinki")).format(
+            .withZone(reporting().zone).format(
                 Instant.ofEpochMilli(fetched)
             ) else ""
         val problems = if (data == null) 0 else data!!.optInt("issues")
         var msg =
             if (!notice.isEmpty()) notice else (if (restoring) "Opening…" else if (busy) "Updating…" else if (problems > 0) "Some accounts need attention" else "")
         if (data != null && !notice.isEmpty() && !stamp.isEmpty()) msg += " Showing saved data from " + stamp + "."
+        val rateNotice = reporting().describe()
+        if (rateNotice.isNotEmpty()) msg = listOf(msg, rateNotice).filter { it.isNotEmpty() }.joinToString("\n")
         status!!.setText(msg)
         status!!.setVisibility(if (msg.isEmpty()) View.GONE else View.VISIBLE)
         if (refresh != null) refresh!!.setEnabled(!busy)
@@ -629,8 +629,20 @@ internal class MainActivity : Activity() {
         space(p, 5)
     }
 
+    private var reportingData: JSONObject? = null
+    private var reportPolicy = Reporting()
+    internal fun reporting(): Reporting {
+        if (reportingData !== data) {
+            val policy = data?.optJSONObject("reporting")
+            reportPolicy = if (policy == null) Reporting()
+                else Reporting(policy.getString("currency"), policy.getDouble("eurRate"), policy.getString("timeZone"))
+            reportingData = data
+        }
+        return reportPolicy
+    }
+
     fun money(amount: Double): String {
-        return if (privateMode) "••••" else if (java.lang.Double.isFinite(amount)) currency.format(amount) else "Unavailable"
+        return if (privateMode) "••••" else if (java.lang.Double.isFinite(amount)) reporting().money(amount) else "Unavailable"
     }
 
     private fun cents(x: JSONObject?, k: String?): String {
@@ -798,7 +810,7 @@ internal class MainActivity : Activity() {
         values.setGravity(Gravity.END)
         values.setPadding(dp(8f), 0, 0, 0)
         var value = money(r.optDouble(3))
-        val different = unit != "EUR"
+        val different = unit != "EUR" || reporting().currency != "EUR"
         if (different && !privateMode) {
             try {
                 val format = NumberFormat.getCurrencyInstance(Locale.UK)
@@ -842,7 +854,7 @@ internal class MainActivity : Activity() {
         }
 
         override fun onDraw(c: Canvas) {
-            val left = dp(68f).toFloat()
+            val left = dp(if (reporting().currency == "EUR") 68f else 88f).toFloat()
             val right = (getWidth() - dp(6f)).toFloat()
             val top = dp(12f).toFloat()
             val bottom = (getHeight() - dp(12f)).toFloat()
@@ -853,11 +865,7 @@ internal class MainActivity : Activity() {
                 paint.setColor(muted)
                 paint.setTextSize(dp(11f).toFloat())
                 val tick = high - (high - low) * i / 2
-                val label = if (abs(tick) >= 1000) String.format(Locale.US, "€%.1fk", tick / 1000) else String.format(
-                    Locale.US,
-                    "€%.0f",
-                    tick
-                )
+                val label = reporting().tick(tick)
                 c.drawText(label, 0f, y + dp(4f), paint)
                 paint.setColor(rule)
                 paint.setStrokeWidth(dp(1f).toFloat())

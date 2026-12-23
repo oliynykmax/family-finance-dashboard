@@ -1,3 +1,4 @@
+import { reporting, reportedValue } from "../core/reporting.ts";
 import { household, rosterLabel, rosterOwners } from "../app/domain/Identity.ts";
 import type { Model, Transaction } from "../app/domain/contracts.ts";
 import type { financeFunctions } from "./mcp-code.ts";
@@ -69,8 +70,8 @@ export async function payments(finance: Pick<Finance, "categories" | "accounts" 
   const matches = (t: Payment) => {
     if (!query || includes(paymentName(t)) || includes(t.counterparty) || includes(t.owner) || includes(label(t)) || includes(t.category))
       return true;
-    const amount = (t.amount || 0).toFixed(2).toLowerCase();
-    return amount.includes(query) || (query.includes(",") && amount.replace(".", ",").includes(query));
+    const amounts = [t.amount || 0, reportedValue(t.amount || 0)].map((value) => value.toFixed(2));
+    return amounts.some((amount) => amount.includes(query) || (query.includes(",") && amount.replace(".", ",").includes(query)));
   };
   let list = tx.filter(
     (t) =>
@@ -379,6 +380,7 @@ export async function snapshot(finance: Pick<Finance, "plan" | "transactions" | 
       t.flow,
     ]);
   return {
+    reporting,
     members: rosterOwners(roster).map((id) => ({ id, label: rosterLabel(roster, id) })),
     month: p.month,
     income,
