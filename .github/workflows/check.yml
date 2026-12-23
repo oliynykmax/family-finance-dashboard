@@ -64,11 +64,20 @@ jobs:
       - run: bun run setup
         working-directory: dashboard
       - run: bun test android/test/queries.test.mjs
-      - name: Install Android and Kotlin toolchains
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned Kotlin compiler
+        env:
+          KOTLIN_SHA256: 81f0264c9073b5cbbdb3ff8418cf2c5dac076879fc156fa1a6462f5a5acc4420
         run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-          curl -fsSL --retry 2 -o /tmp/kotlin.zip https://github.com/JetBrains/kotlin/releases/download/v2.2.20/kotlin-compiler-2.2.20.zip
-          unzip -q /tmp/kotlin.zip -d /tmp/finance-kotlin
+          zip="$RUNNER_TEMP/kotlin-compiler-2.2.20.zip"
+          curl -fsSL --retry 3 -o "$zip" https://github.com/JetBrains/kotlin/releases/download/v2.2.20/kotlin-compiler-2.2.20.zip
+          printf '%s  %s\n' "$KOTLIN_SHA256" "$zip" | sha256sum --check
+          unzip -q "$zip" -d "$RUNNER_TEMP/kotlin"
+          echo "KOTLINC=$RUNNER_TEMP/kotlin/kotlinc/bin/kotlinc" >> "$GITHUB_ENV"
       - name: Build a disposable signed Android client
         working-directory: android
         run: |
@@ -77,5 +86,5 @@ jobs:
           openssl rand -hex 24 > "$keydir/pass"
           chmod 600 "$keydir/pass"
           keytool -genkeypair -keystore "$keydir/debug.p12" -storepass:file "$keydir/pass" -keypass:file "$keydir/pass" -alias smoke -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Local CI'
-          FINANCE_ANDROID_HOST=finance.example.test FINANCE_ANDROID_PACKAGE=org.example.finance.test FINANCE_ANDROID_KEYSTORE="$keydir/debug.p12" FINANCE_ANDROID_PASSFILE="$keydir/pass" KOTLINC=/tmp/finance-kotlin/kotlinc/bin/kotlinc ./build.sh
+          FINANCE_ANDROID_HOST=finance.example.test FINANCE_ANDROID_PACKAGE=org.example.finance.test FINANCE_ANDROID_KEYSTORE="$keydir/debug.p12" FINANCE_ANDROID_PASSFILE="$keydir/pass" ./build.sh
           ./asset-links.sh dist/FamilyFinance.apk
