@@ -83,12 +83,19 @@ try {
     const body = (await response.json()) as { household: typeof household; rows: Record<string, unknown>[] };
     body.household = { ...household, members: [...household.members, runtimeMember] };
     body.rows.push({ ...body.rows[0], id: "runtime-fixture", owner: runtimeMember.id, account: "revolut_runtime_added", amount: -12, amount_orig: -12, counterparty: "Runtime fixture", merchant: "runtime fixture", kind: "", peer: undefined });
+    body.rows.push(
+      { ...body.rows[0], id: "runtime-auth-zero", owner: runtimeMember.id, account: "revolut_runtime_added", amount: 0, amount_orig: 0, counterparty: "Synthetic zero authorization", merchant: "synthetic zero authorization", kind: "", peer: undefined, source: "api", pending: true },
+      { ...body.rows[0], id: "runtime-pending-payment", owner: runtimeMember.id, account: "revolut_runtime_added", amount: -7.5, amount_orig: -7.5, counterparty: "Synthetic pending purchase", merchant: "synthetic pending purchase", kind: "", peer: undefined, source: "api", pending: true },
+    );
     await route.fulfill({ response, json: body });
   });
   await page.goto(origin + "/payments");
   const runtimeFilter = page.getByRole("combobox", { name: "Who", exact: true });
   await runtimeFilter.selectOption(runtimeMember.id);
   await page.getByRole("button", { name: /Runtime added person/ }).first().waitFor({ state: "visible" });
+  await page.getByText("Synthetic pending purchase", { exact: true }).waitFor({ state: "visible" });
+  if (await page.getByText("Synthetic zero authorization", { exact: true }).count())
+    throw new Error("Zero-value bank authorization is visible in Payments");
   if (errors.length || extern.length) throw new Error(`Unexpected browser events: ${JSON.stringify({ errors, extern })}`);
   console.log("Analytics, plan save/reload and payment list verified; no external requests or page errors.");
 } finally {
