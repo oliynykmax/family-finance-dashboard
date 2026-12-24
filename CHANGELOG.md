@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.0.1] - 2026-12-24
+
+- Hide zero-value bank API authorizations from payments and reports without deleting bank records or hiding nonzero pending payments.
+
 ## [1.0.0] - 2026-12-23
 
 - Initial public self-hostable source: web and Android clients, household budgeting, bank feeds, custom merchant rules, OAuth-protected MCP and dynamic solo/multi-member rosters.
