@@ -668,7 +668,8 @@ export function buildModel(
   applyEdits(all, edits);
   // Deleted payments still go through the rules above, so a rule matching one stays valid, then count nowhere.
   const gone = new Set(deleted.map((d) => d.id));
-  const rows = all.filter((r) => !gone.has(r.id));
+  // Zero-value bank API authorizations are not payments. Keep the original ledger rows so a later booking can appear.
+  const rows = all.filter((r) => !gone.has(r.id) && !(r.source === "api" && r.amount === 0 && r.amount_orig === 0));
   for (const { out, in: credit } of monobankTransferPairs(rows)) {
     if (credit.flow === "income" && credit.category === "Other income") {
       Object.assign(credit, {

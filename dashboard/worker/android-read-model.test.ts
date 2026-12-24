@@ -100,6 +100,16 @@ describe("Android's revision-guarded ledger", () => {
     expect((await load()).txns).toHaveLength(0);
   });
 
+  test("zero bank authorization is hidden until its ordinary booking updates the raw row", async () => {
+    const { db, load } = fixture();
+    db.run("UPDATE txns SET row=json_set(row, '$.amount', 0, '$.amount_orig', 0, '$.pending', json('true'))");
+    expect((await load()).txns).toEqual([]);
+    expect(db.query("SELECT COUNT(*) AS count FROM txns").get()).toEqual({ count: 1 });
+    db.run("UPDATE txns SET row=json_remove(json_set(row, '$.amount', -2, '$.amount_orig', -2), '$.pending')");
+    expect((await load()).txns).toHaveLength(1);
+    expect((await load()).txns[0]?.amount).toBe(-2);
+  });
+
   test("unchanged feed rows, unrelated metadata and rolled-back changes do not churn revisions", () => {
     const { db, revision } = fixture();
     const original = revision();

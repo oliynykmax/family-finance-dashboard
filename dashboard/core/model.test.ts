@@ -133,6 +133,23 @@ function transferRow(id: string, account: string, counterparty: string, amount: 
   };
 }
 
+test("hides zero-value bank authorizations without removing pending or imported payments", () => {
+  const account = accountFor("revolut", SECONDARY_ID);
+  const authorization = transferRow("auth", account, "Card check", -0, { pending: true });
+  const bookedZero = transferRow("booked-zero", account, "Booked check", 0);
+  const pending = transferRow("pending", account, "Pending shop", -1.50, { pending: true });
+  const nonzeroOriginal = transferRow("rounded", account, "Small purchase", 0, { amount_orig: -1, currency: "UAH" });
+  const importedZero = transferRow("imported", account, "Imported correction", 0, { source: "fixture", date: "2026-12-06" });
+  const deletedZero = transferRow("deleted-zero", account, "Deleted authorization", 0);
+  const raw = [authorization, bookedZero, pending, nonzeroOriginal, importedZero, deletedZero];
+  const model = buildModel(raw, transferRules, { deleted: [{ id: deletedZero.id, email: "fixture@example.test", at: "2026-12-07" }] });
+  expect(model.txns.map((t) => t.id).sort()).toEqual(["imported", "pending", "rounded"]);
+  expect(model.txns.find((t) => t.id === pending.id)?.pending).toBe(true);
+  expect(model.deleted.map((t) => t.id)).toEqual([deletedZero.id]);
+  expect(raw).toHaveLength(6);
+  expect(buildModel([transferRow(authorization.id, account, authorization.counterparty, -12)], transferRules).txns.map((t) => t.id)).toEqual([authorization.id]);
+});
+
 test("matches a Revolut debit to its Monobank credit across conversion without counting income", () => {
   const out = transferRow("debit", accountFor("revolut", SECONDARY_ID), "Mono*User B", -29.58);
   const incoming = transferRow("credit", accountFor("monobank", SECONDARY_ID), "Від: MONOBANK", 28.6, {
