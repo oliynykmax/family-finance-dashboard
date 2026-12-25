@@ -29,7 +29,7 @@ jobs:
           test "$GITHUB_ACTOR" = "$OWNER"
           test "$TRIGGERING_ACTOR" = "$OWNER"
           test "$EXPECTED_SHA" = "$GITHUB_SHA"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tools -p 'test_release.py'
