@@ -33,6 +33,7 @@ import { type MerchantProfile, merchantCandidates, withMerchantProfiles } from "
 import { type MerchantCall, type MerchantLogo, parseMerchantLogo } from "./merchant-enrichment.ts";
 import { paymentLogoAsset } from "./payment-logo-asset.ts";
 import { instance, adapterIdentity, monobankSecretNames, hasBankFeeds, configuredInvestments } from "./instance.ts";
+import { householdWorkerBuild } from "../scripts/household-toml.ts";
 import { dotPath, handleDotCall } from "./dot-adapter.ts";
 import { helsinkiMonth, isMonth, parsePlanSave } from "../core/plans.ts";
 // worker/mcp.ts imports cloudflare:workers, which only exists in the Worker, so it is loaded on its first request.
@@ -60,6 +61,7 @@ export default Cloudflare.Worker(
   "Finance",
   {
     main: import.meta.url,
+    build: householdWorkerBuild,
     assets: { directory: "./dist", runWorkerFirst: true, notFoundHandling: "single-page-application" },
     name: instance.workerName,
     ...(instance.ingressMode === "custom-domain" ? { domain: instance.hostname } : {}),

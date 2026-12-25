@@ -8,6 +8,7 @@ From `dashboard/`:
 bun install --frozen-lockfile
 bun run setup
 bun run check
+bun run test:worker-bundle
 bun run lint
 bun test
 bun run build

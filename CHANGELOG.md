@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.1.2] - 2026-12-25
+
+- Fix household TOML compilation in the Cloudflare Worker bundle and verify the actual Worker entry without credentials.
+
 ## [1.1.1] - 2026-12-25
 
 - Apply analytics exclusion immediately in the editor and persist it together with other payment changes on Save; failed saves keep the draft.
