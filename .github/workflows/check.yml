@@ -39,6 +39,7 @@ jobs:
       - run: bun scripts/household-check.ts
       - run: bun worker/household-check.ts
       - run: bun run build
+      - run: bun run test:worker-bundle
       - run: bunx playwright-core install --with-deps chromium
       - run: bun run test:smoke
       - name: Scan source history for secrets

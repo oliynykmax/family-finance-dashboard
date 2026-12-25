@@ -18,6 +18,7 @@
     "import:sql": "bun worker/seed.ts",
     "deploy:self-host": "bun scripts/deploy-self-host.ts",
     "test:smoke": "bun scripts/smoke.ts",
+    "test:worker-bundle": "bun scripts/check-worker-bundle.ts",
     "doctor": "bun scripts/init.ts --quiet && bun scripts/doctor.ts",
     "bank": "bun scripts/init.ts --quiet && bun scripts/bank.ts"
   },
