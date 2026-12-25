@@ -158,6 +158,15 @@ test("an early rent payment settles this month's bill", () => {
   expect(f.cone.at(-1)?.hi).toBe(600);
 });
 
+test("an excluded current bill does not get forecast as a second charge", () => {
+  const charge = { ...t("2026-11-10", -600, PRIMARY_ID, "Rent"), excludedFromAnalytics: true as const };
+  const f = forecastOf([...rentHistory, charge], rentMonths, PRIMARY_ID, "2026-11-10");
+  expect(f.soFar).toBe(0);
+  expect(f.recordedDay).toBe(10);
+  expect(f.scheduled).toEqual([]);
+  expect(f.cone.at(-1)?.hi).toBe(0);
+});
+
 test("new activity on one account leaves the other account's outstanding rent in the forecast", () => {
   const xs = [...rentHistory, t("2026-11-10", -12), t("2026-11-30", -8, SECONDARY_ID)];
   for (const [member, total] of [

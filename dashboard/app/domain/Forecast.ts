@@ -139,9 +139,10 @@ function recurringCharges(xs: ReadonlyArray<Transaction>, months: ReadonlyArray<
   return { found, matched };
 }
 
-function matchBills(rows: Transaction[], months: ReadonlyArray<string>, month: string) {
+function matchBills(rows: Transaction[], months: ReadonlyArray<string>, month: string, observedRows: Transaction[]) {
   const history = rows.filter((t) => t.date < month && t.flow === "expense");
-  const thisMonth = rows.filter((t) => t.date.startsWith(month) && t.flow === "expense");
+  // An excluded actual charge still settles a known bill; never predict it again this month.
+  const thisMonth = observedRows.filter((t) => t.date.startsWith(month) && t.flow === "expense");
   const { found: recurring, matched } = recurringCharges(
     history.filter((t) => t.category !== "Wedding"),
     months,
@@ -361,7 +362,7 @@ export function forecastOf(
   const rows = analyticsTransactions(ledgerRows);
   const history = rows.filter((t) => t.date < month && t.flow === "expense");
   const thisMonth = rows.filter((t) => t.date >= month);
-  const { recurring, matched, chargedThisMonth } = matchBills(rows, months, month);
+  const { recurring, matched, chargedThisMonth } = matchBills(rows, months, month, ledgerRows);
   const everyday = (t: Transaction) => t.category !== "Wedding" && !matched.has(t);
 
   // A quiet but refreshed account is covered. A lagging account still has unobserved days alongside
