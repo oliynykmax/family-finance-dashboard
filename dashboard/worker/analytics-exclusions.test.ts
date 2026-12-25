@@ -49,7 +49,7 @@ test("analytics and planning omit selected rows, full payment history and net wo
   expect(scoped({data:data(),member:"all",period:month}).map(t=>t.id)).toEqual(["pending","refund"]);
   expect(forecastFor(data(),"all").soFar).toBeLessThan(beforeForecast.soFar);
   expect(await f.netWorth()).toEqual(worth);
-  const snap = await snapshot(f);
+  const snap = await snapshot({ ...f, plan: () => f.plan(month) });
   expect(snap.income).toBe(0);
   expect(snap.payments).toHaveLength(4);
   expect(await f.transactions({analyticsOnly:true})).toHaveLength(2);

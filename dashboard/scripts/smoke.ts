@@ -27,7 +27,7 @@ try {
     if (!r.url().startsWith(origin) && !r.url().startsWith("data:")) extern.push(new URL(r.url()).hostname);
   });
   await page.addInitScript(() => localStorage.setItem("ff-payment-icons", "classic"));
-  await page.goto(origin + "/");
+  await page.goto(origin + "/?month=2026-12");
   await page.getByRole("heading", { name: "Analytics", exact: true }).waitFor();
   await page.getByText("Spending by category", { exact: true }).waitFor();
   const initialSpending = await page.locator(".analytics-summary strong").innerText();
@@ -61,7 +61,7 @@ try {
   await page.locator("#ed-close").click();
   await page.reload();
   await page.getByText(/Excluded from analytics/).first().waitFor({ state: "visible" });
-  await page.goto(origin + "/");
+  await page.goto(origin + "/?month=2026-12");
   await page.getByText("Spending by category", { exact: true }).waitFor();
   if ((await page.locator(".analytics-summary strong").innerText()) === initialSpending) throw new Error("Analytics total did not change");
   await page.goto(origin + "/payments");
@@ -75,7 +75,7 @@ try {
   await page.reload();
   await page.getByText("Example grocery", { exact: true }).first().waitFor();
   if (await page.getByText(/Excluded from analytics/).count()) throw new Error("Restored payment still marked excluded");
-  await page.goto(origin + "/");
+  await page.goto(origin + "/?month=2026-12");
   await page.getByText("Spending by category", { exact: true }).waitFor();
   if ((await page.locator(".analytics-summary strong").innerText()) !== initialSpending) throw new Error("Restored analytics total did not return");
   await page.goto(origin + "/payments");
