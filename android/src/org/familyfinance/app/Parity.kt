@@ -1106,23 +1106,6 @@ internal class Parity(private val a: MainActivity) {
                     },
                     ready, Runnable { ready!!.accept(null) })
             }
-            d.saveEdits = Consumer { changes: JSONArray? ->
-                if (!require(FinanceApi.WRITE)) return@Consumer
-                d.saving(true, "")
-                writing = true
-                a.request<Any?>(MainActivity.Job { session: Tokens ->
-                    FinanceApi.request(session, "payment-edits", changes)
-                }, Consumer { r: Any? ->
-                    writing = false
-                    d.dismiss()
-                    a.notice = "Saved."
-                    a.updateStatus()
-                    a.sync()
-                }, Runnable {
-                    writing = false
-                    d.saving(false, "Couldn’t confirm the save. Your choices are still here. Try again.")
-                })
-            }
             if (!merchant.isEmpty()) d.uploadLogo = Runnable {
                 d.dismiss()
                 chooseLogo(merchant)
@@ -1139,22 +1122,21 @@ internal class Parity(private val a: MainActivity) {
             }
         }
         if (!p.optBoolean("deleted") && (expense || p.optString("flow") == "income")) {
-            d.excludeAnalytics = Consumer { excluded: Boolean ->
-                if (!require(FinanceApi.WRITE)) {
-                    d.saving(false, "")
-                    return@Consumer
-                }
+            d.saveEdits = Consumer { changes: JSONObject ->
+                if (!require(FinanceApi.WRITE)) return@Consumer
                 d.saving(true, "")
                 writing = true
                 a.request<Any?>(MainActivity.Job { session: Tokens ->
-                    FinanceApi.request(session, "payment-analytics-exclusion", obj("id", id, "excluded", excluded))
-                }, Consumer {
+                    FinanceApi.request(session, "payment-edits", changes)
+                }, Consumer { r: Any? ->
                     writing = false
-                    d.analyticsSaved(excluded)
+                    d.dismiss()
+                    a.notice = "Saved."
+                    a.updateStatus()
                     a.sync()
                 }, Runnable {
                     writing = false
-                    d.saving(false, "Couldn’t save analytics exclusion. Try again.")
+                    d.saving(false, "Couldn’t confirm the save. Your choices are still here. Try again.")
                 })
             }
         }

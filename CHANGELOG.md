@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.1.1] - 2026-12-25
+
+- Apply analytics exclusion immediately in the editor and persist it together with other payment changes on Save; failed saves keep the draft.
+
 ## [1.1.0] - 2026-12-25
 
 - Exclude individual payments from analytics, budgets and forecasts in the web or Android payment details; restore them at any time without changing bank history, balances or the payment category.

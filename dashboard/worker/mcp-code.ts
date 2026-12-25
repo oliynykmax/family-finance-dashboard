@@ -42,7 +42,7 @@ export interface FinanceApi {
     }>
   >;
   setCategory(target: string, category: string | null, email: string): Promise<void>;
-  savePaymentEdits?(changes: ReadonlyArray<PaymentEdit>, email: string): Promise<void>;
+  savePaymentEdits?(changes: ReadonlyArray<PaymentEdit>, email: string, exclusion?: AnalyticsExclusionChange): Promise<void>;
   deletions(): Promise<ReadonlyArray<typeof Deletion.Type>>;
   setDeleted(change: DeletedChange, email: string): Promise<void>;
   setAnalyticsExcluded?(change: AnalyticsExclusionChange, email: string): Promise<void>;
@@ -166,7 +166,7 @@ declare const finance: {
   /** Change a category like the dashboard's Payments tab. target is "row:<id>" or "merchant:<merchant>"; null clears it. Needs finance:write. */
   setCategory(change: { target: string; category: string | null }): Promise<{ saved: true }>;
   /** Save category and merchant choices in one atomic edit. Targets: row:<id>, name:<id>, merchant:<key>. Null clears an override. Needs finance:write. */
-  savePaymentEdits(changes: Array<{ target: string; category: string | null }>): Promise<{ saved: true }>;
+  savePaymentEdits(changes: Array<{ target: string; category: string | null }> | { changes: Array<{ target: string; category: string | null }>; analyticsExclusion?: { id: string; excluded: boolean } }): Promise<{ saved: true }>;
   /** Payments deleted on the dashboard's Payments tab, newest payment first, then unresolved deletion records. deletedBy is the email that deleted it, deletedAt an ISO time. */
   deletedPayments(): Promise<DeletedPayment[]>;
   /** Delete one spending payment like the dashboard (it then counts nowhere; its category and name edits are kept), or restore a deleted one with deleted: false. Reversible. Needs finance:write. */
@@ -385,9 +385,14 @@ export function financeFunctions(
       write();
       dashboard();
       if (!api.savePaymentEdits) throw new Error("Payment editing is unavailable");
-      if (!Array.isArray(input) || input.length < 1 || input.length > 3) throw new Error("Expected one to three edits");
+      const envelope = !Array.isArray(input) && input && typeof input === "object" ? input as { changes?: unknown; analyticsExclusion?: unknown } : null;
+      const items = envelope ? envelope.changes : input;
+      const exclusion = parseAnalyticsExclusionChange(envelope?.analyticsExclusion);
+      if (!Array.isArray(items) || (!items.length && !exclusion) || items.length > 3 ||
+          (envelope?.analyticsExclusion !== undefined && !exclusion)) throw new Error("Expected one to three edits");
+      if (exclusion && !(await load()).txns.some((t) => t.id === exclusion.id)) throw new Error("Payment not found");
       const targets = new Set<string>();
-      const changes: PaymentEdit[] = input.map((item: unknown) => {
+      const changes: PaymentEdit[] = items.map((item: unknown) => {
         const { target, category } = (item ?? {}) as {
           target?: unknown;
           category?: unknown;
@@ -404,7 +409,8 @@ export function financeFunctions(
         targets.add(target);
         return { target, category: category === null ? null : category.trim() };
       });
-      await api.savePaymentEdits(changes, email);
+      if (exclusion) await api.savePaymentEdits(changes, email, exclusion);
+      else await api.savePaymentEdits(changes, email);
       model = undefined;
       return { saved: true };
     },

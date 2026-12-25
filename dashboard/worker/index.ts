@@ -366,7 +366,7 @@ export default Cloudflare.Worker(
     const saveEdits = (req: Request, email: string) =>
       Effect.gen(function* () {
         if (!req.headers.get("content-type")?.startsWith("application/json")) return json(`{"error":"expected JSON"}`, 415);
-        const body = (yield* Effect.promise(() => req.json().catch(() => null))) as { changes?: unknown; logo?: unknown } | null;
+        const body = (yield* Effect.promise(() => req.json().catch(() => null))) as { changes?: unknown; logo?: unknown; analyticsExclusion?: unknown } | null;
         const changes = Array.isArray(body?.changes) ? (body.changes as Array<{ target?: unknown; category?: unknown }>) : [];
         const valid = (c: { target?: unknown; category?: unknown }) =>
           typeof c.target === "string" &&
@@ -376,11 +376,22 @@ export default Cloudflare.Worker(
               /^[^\p{Cc}]{1,100}$/u.test(c.category.trim()) &&
               (c.target.startsWith("name:") || c.category.trim().length <= 40)));
         const logo = parseMerchantLogo(body?.logo);
-        if ((!changes.length && !logo) || changes.length > 10 || !changes.every(valid) || (body?.logo !== undefined && !logo))
+        const exclusion = parseAnalyticsExclusionChange(body?.analyticsExclusion);
+        if ((!changes.length && !logo && !exclusion) || changes.length > 10 || !changes.every((c) => c && valid(c)) ||
+            (body?.changes !== undefined && !Array.isArray(body.changes)) ||
+            (body?.logo !== undefined && !logo) || (body?.analyticsExclusion !== undefined && !exclusion))
           return json(`{"error":"invalid change"}`, 400);
+        if (exclusion) {
+          const existing = yield* db.prepare("SELECT id FROM txns WHERE id = ?").bind(exclusion.id).all<{id: string}>();
+          if (!existing.results.length) return json(`{"error":"payment not found"}`, 404);
+        }
         const at = new Date().toISOString();
         const writes = changes.map((c) => editWrite(c.target as string, c.category as string | null, email, at));
         if (logo) writes.push(merchantLogoWrite(logo));
+        if (exclusion) {
+          const write = analyticsExclusionWrite(exclusion, email, at);
+          writes.push(db.prepare(write.sql).bind(...write.params));
+        }
         yield* db.batch(writes);
         return json(`{"saved":${writes.length}}`);
       });
@@ -604,9 +615,14 @@ export default Cloudflare.Worker(
       setCategory: async (target, category, email) => {
         await run(editWrite(target, category, email, new Date().toISOString()).run());
       },
-      savePaymentEdits: async (changes, email) => {
+      savePaymentEdits: async (changes, email, exclusion) => {
         const at = new Date().toISOString();
-        await run(db.batch(changes.map(({ target, category }) => editWrite(target, category, email, at))));
+        const writes = changes.map(({ target, category }) => editWrite(target, category, email, at));
+        if (exclusion) {
+          const write = analyticsExclusionWrite(exclusion, email, at);
+          writes.push(db.prepare(write.sql).bind(...write.params));
+        }
+        await run(db.batch(writes));
       },
       deletions: async () => (await run(db.prepare(readDeletedQuery).all<typeof Deletion.Type>())).results,
       setAnalyticsExcluded: async (change, email) => {

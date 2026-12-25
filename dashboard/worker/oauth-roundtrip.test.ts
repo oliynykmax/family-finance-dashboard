@@ -7,6 +7,8 @@ import { PRIMARY_ID } from "../app/domain/Identity.ts";
 import type { Edit, RawRow, Rules } from "../app/domain/contracts.ts";
 import { buildModel } from "../core/model.ts";
 import { upsertTxnQuery } from "./txns.ts";
+import { analyticsExclusionWrite, readAnalyticsExclusionsQuery } from "./analytics-exclusions.ts";
+import type { AnalyticsExclusion } from "../app/domain/contracts.ts";
 import * as Auth from "./auth.ts";
 import { serveNativeAndroidUpdate } from "./android-release.ts";
 import type { FinanceApi, McpEnv } from "./mcp.ts";
@@ -94,7 +96,7 @@ test("fresh database: OIDC sign-in, OAuth consent and MCP / Android read-write-u
           .all()
           .map((r) => JSON.parse((r as { row: string }).row) as RawRow),
         rules,
-        { edits: db.query("SELECT target, category, email, at FROM edits").all() as (typeof Edit.Type)[] },
+        { edits: db.query("SELECT target, category, email, at FROM edits").all() as (typeof Edit.Type)[], analyticsExclusions: db.query(readAnalyticsExclusionsQuery).all() as (typeof AnalyticsExclusion.Type)[] },
       );
     const api: FinanceApi = {
       model: () => Promise.resolve(model()),
@@ -104,7 +106,7 @@ test("fresh database: OIDC sign-in, OAuth consent and MCP / Android read-write-u
       feeds: () => Promise.resolve([]),
       refresh: () => Promise.resolve({ refreshed: false }),
       setCategory: () => Promise.reject(new Error("unused")),
-      savePaymentEdits: (changes, email) => {
+      savePaymentEdits: (changes, email, exclusion) => {
         db.transaction(() => {
           for (const { target, category } of changes)
             if (category === null) db.query("DELETE FROM edits WHERE target=?").run(target);
@@ -112,6 +114,10 @@ test("fresh database: OIDC sign-in, OAuth consent and MCP / Android read-write-u
               db.query(
                 "INSERT INTO edits(target,category,email,at) VALUES (?,?,?,?) ON CONFLICT(target) DO UPDATE SET category=excluded.category",
               ).run(target, category, email, new Date().toISOString());
+          if (exclusion) {
+            const write = analyticsExclusionWrite(exclusion, email, new Date().toISOString());
+            db.query(write.sql).run(...write.params);
+          }
         })();
         return Promise.resolve();
       },
@@ -271,6 +277,14 @@ test("fresh database: OIDC sign-in, OAuth consent and MCP / Android read-write-u
     expect(await (await android(reader, "snapshot")).json()).toMatchObject({
       data: { payments: [["2026-12-01", expect.any(String), "Transport", -12.34, expect.any(String), false, "expense"]] },
     });
+    const envelope = { changes: [{ target: "row:fixture-only", category: "Groceries" }], analyticsExclusion: { id: "fixture-only", excluded: true } };
+    expect((await android(reader, "payment-edits", envelope)).status).toBe(403);
+    expect((await android(writer, "payment-edits", { ...envelope, analyticsExclusion: { id: "missing", excluded: true } })).status).toBe(422);
+    expect(model().txns.find(t => t.id === "fixture-only")?.category).toBe("Transport");
+    expect((await android(writer, "payment-edits", envelope)).status).toBe(200);
+    expect(model().txns.find(t => t.id === "fixture-only")).toMatchObject({ category: "Groceries", excludedFromAnalytics: true });
+    expect((await android(writer, "payment-edits", { changes: edits, analyticsExclusion: { id: "fixture-only", excluded: false } })).status).toBe(200);
+    expect(model().txns.find(t => t.id === "fixture-only")?.excludedFromAnalytics).toBeUndefined();
     const mcp = async (method: string, params: unknown, id: number) => {
       const response = await request(
         new Request(resource, {

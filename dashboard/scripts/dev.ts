@@ -203,12 +203,17 @@ const server = Bun.serve({
     },
     "/api/edits": {
       POST: async (req) => {
-        const { changes, logo } = (await req.json()) as {
+        const { changes, logo, analyticsExclusion } = (await req.json()) as {
           changes: Array<{ target: string; category: string | null }>;
           logo?: unknown;
+          analyticsExclusion?: unknown;
         };
         const parsed = parseMerchantLogo(logo);
         if (logo !== undefined && !parsed) return Response.json({ error: "invalid logo" }, { status: 400 });
+        const exclusion = parseAnalyticsExclusionChange(analyticsExclusion);
+        if (analyticsExclusion !== undefined && !exclusion) return Response.json({ error: "invalid exclusion" }, { status: 400 });
+        if (exclusion?.excluded) analyticsExclusions.set(exclusion.id, { id: exclusion.id, email: "family@example.test", at: new Date().toISOString() });
+        else if (exclusion) analyticsExclusions.delete(exclusion.id);
         if (parsed) logos.set(parsed.merchant, parsed);
         for (const { target, category } of changes) {
           if (category === null) edits.delete(target);
