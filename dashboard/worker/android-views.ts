@@ -334,7 +334,7 @@ export async function analytics(
         label: acct[t.account]?.label || t.account || "",
         owner: t.owner || "",
         pending: !!t.pending,
-    excludedFromAnalytics: !!t.excludedFromAnalytics,
+        excludedFromAnalytics: !!t.excludedFromAnalytics,
         flow: "expense",
         merchant: t.merchant || "",
         edit: t.edited || "",
@@ -366,7 +366,7 @@ export async function snapshot(finance: Pick<Finance, "plan" | "transactions" | 
   const w = await finance.netWorth();
   const a = await finance.accounts();
   const s = await finance.dataStatus();
-  const income = rows
+  const income = analyticsTransactions(rows)
     .filter((t) => t.date.slice(0, 7) === p.month && t.flow === "income")
     .reduce((n, t) => n + Math.round(t.amount * 100), 0);
   const recent = rows

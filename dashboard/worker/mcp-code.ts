@@ -185,7 +185,7 @@ ${TYPES}
 
 Example: spending by category in October 2026
 async () => {
-  const txns = await finance.transactions({ from: "2026-10", to: "2026-10", flow: "expense" });
+  const txns = await finance.transactions({ from: "2026-10", to: "2026-10", flow: "expense", analyticsOnly: true });
   const by = {};
   for (const t of txns) by[t.category] = (by[t.category] ?? 0) - t.amount;
   return Object.entries(by).map(([category, eur]) => ({ category, eur: Math.round(eur * 100) / 100 })).sort((a, b) => b.eur - a.eur);

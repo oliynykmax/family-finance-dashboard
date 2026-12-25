@@ -8,7 +8,7 @@ import { forecastFor } from "../app/domain/Forecast.ts";
 import { scoped } from "../app/components/stats/data.ts";
 import { financeFunctions, READ, WRITE, type FinanceApi } from "./mcp-code.ts";
 import { serveAndroidApi } from "./android-api.ts";
-import { analytics, payments } from "./android-views.ts";
+import { analytics, payments, snapshot } from "./android-views.ts";
 import { parseAnalyticsExclusionChange, type AnalyticsExclusionChange } from "./analytics-exclusions.ts";
 const today = "2026-12-12";
 const month = "2026-12";
@@ -49,6 +49,9 @@ test("analytics and planning omit selected rows, full payment history and net wo
   expect(scoped({data:data(),member:"all",period:month}).map(t=>t.id)).toEqual(["pending","refund"]);
   expect(forecastFor(data(),"all").soFar).toBeLessThan(beforeForecast.soFar);
   expect(await f.netWorth()).toEqual(worth);
+  const snap = await snapshot(f);
+  expect(snap.income).toBe(0);
+  expect(snap.payments).toHaveLength(4);
   expect(await f.transactions({analyticsOnly:true})).toHaveLength(2);
   expect(await f.transactions({})).toHaveLength(4);
   const report = await analytics(f,month,"","",today,"");
