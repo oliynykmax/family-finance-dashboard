@@ -18,11 +18,11 @@ interface Change {
 }
 
 // Saves category choices to the Worker's edits table.
-async function saveEdits(changes: ReadonlyArray<Change>, logo?: MerchantLogo) {
+async function saveEdits(changes: ReadonlyArray<Change>, logo?: MerchantLogo, analyticsExclusion?: { id: string; excluded: boolean }) {
   const response = await fetch("/api/edits", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ changes, logo }),
+    body: JSON.stringify({ changes, logo, analyticsExclusion }),
   });
   if (response.status === 401) {
     location.assign("/auth/login");
@@ -141,30 +141,9 @@ function Editor(props: {
     return now._tag === "picker" ? now : null;
   };
   const [excluded, setExcluded] = createSignal(!!props.t.excludedFromAnalytics);
-  const [exclusionBusy, setExclusionBusy] = createSignal(false);
-  const [exclusionError, setExclusionError] = createSignal(false);
+  const exclusionChanged = () => excluded() !== !!props.t.excludedFromAnalytics;
   const expense = () => props.t.flow === "expense";
-  const busy = () => exclusionBusy() || mode()._tag === "saving" || mode()._tag === "deleting";
-  const toggleExcluded = async (next: boolean) => {
-    if (busy()) return;
-    setExclusionBusy(true);
-    setExclusionError(false);
-    try {
-      const res = await fetch("/api/analytics-exclusions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: props.t.id, excluded: next }),
-      });
-      if (res.status === 401) location.assign("/auth/login");
-      if (!res.ok) throw new Error("Exclusion could not be saved");
-      setExcluded(next);
-      void props.reload().catch(() => {});
-    } catch {
-      setExclusionError(true);
-    } finally {
-      setExclusionBusy(false);
-    }
-  };
+  const busy = () => mode()._tag === "saving" || mode()._tag === "deleting";
   const confirming = () => mode()._tag === "confirmDelete" || mode()._tag === "deleting";
   const [search, setSearch] = createSignal("");
   const [merchantName, setMerchantName] = createSignal(props.t.merchantName || "");
@@ -181,7 +160,6 @@ function Editor(props: {
   const error = () => {
     const now = mode();
     const failed = now._tag === "form" || now._tag === "picker" ? now.failed : null;
-    if (exclusionError()) return "Could not save analytics exclusion. Try again.";
     if (failed === "save") return "Could not save. Check your connection and try again.";
     if (failed === "delete") return "Could not delete. Check your connection and try again.";
     return logoRead() === "failed" ? "Could not read the logo. Try a PNG, JPEG or WebP under 2 MB." : "";
@@ -265,7 +243,7 @@ function Editor(props: {
     if (!step("save")) return;
     clearLogoFailure();
     try {
-      await saveEdits(changes, merchantLogo);
+      await saveEdits(changes, merchantLogo, exclusionChanged() ? { id: props.t.id, excluded: excluded() } : undefined);
     } catch {
       step("failed");
       return;
@@ -329,7 +307,11 @@ function Editor(props: {
     return merchantKey({ account: "", kind: "", counterparty }) || counterparty.toLowerCase();
   };
   const submit = () => {
-    if (!expense() || busy() || logoRead() === "reading") return;
+    if (busy() || logoRead() === "reading") return;
+    if (!expense()) {
+      if (exclusionChanged()) void save([]);
+      return;
+    }
     const { t, data } = props;
     const name = tidy(typed());
     const merchant = tidy(merchantName());
@@ -345,7 +327,7 @@ function Editor(props: {
       );
       return;
     }
-    if (merchantLogo && !name && chosen() === null && scope() === null) {
+    if ((merchantLogo || exclusionChanged()) && !name && chosen() === null && scope() === null) {
       void save([], merchantLogo);
       return;
     }
@@ -376,10 +358,15 @@ function Editor(props: {
       ref={(el) => (dialog = el)}
       // Only a click on the backdrop reaches the dialog itself.
       onClick={(event) => {
-        if (event.target === dialog) props.close();
+        if (event.target === dialog && !busy()) props.close();
       }}
       // Escape closes the picker or the delete question first. The dialog closes either way, as the browser closes it.
-      onCancel={() => (picker() ? closePicker() : mode()._tag === "confirmDelete" ? cancelDelete() : props.close())}
+      onCancel={(event) => {
+        if (busy()) event.preventDefault();
+        else if (picker()) { event.preventDefault(); closePicker(); }
+        else if (mode()._tag === "confirmDelete") { event.preventDefault(); cancelDelete(); }
+        else props.close();
+      }}
       onClose={() => gone || props.close()}
     >
       <form
@@ -514,11 +501,7 @@ function Editor(props: {
               <span class="switch">
                 <input type="checkbox" role="switch" id="ed-analytics-exclusion" aria-label="Exclude from analytics"
                   checked={excluded()} disabled={busy()}
-                  onChange={(event) => {
-                    const next = event.currentTarget.checked;
-                    event.currentTarget.checked = excluded();
-                    void toggleExcluded(next);
-                  }} />
+                  onChange={(event) => setExcluded(event.currentTarget.checked)} />
                 <span />
               </span>
             </label>
@@ -603,12 +586,12 @@ function Editor(props: {
             Delete payment
           </button>
         </div>
-        <div class="ed-foot" hidden={hidden(expense())}>
+        <div class="ed-foot">
           <button
             class="textbtn"
             id="ed-reset"
             type="button"
-            hidden={hidden(!!props.t.edited)}
+            hidden={hidden(expense() && !!props.t.edited)}
             disabled={busy()}
             onClick={() => {
               if (props.t.edited) void save([{ target: props.t.edited, category: null }]);
@@ -616,7 +599,7 @@ function Editor(props: {
           >
             Back to automatic
           </button>
-          <button class="primary" id="ed-save" type="submit" disabled={busy() || logoRead() === "reading"}>
+          <button class="primary" id="ed-save" type="submit" disabled={busy() || logoRead() === "reading" || (!expense() && !exclusionChanged())}>
             Save
           </button>
         </div>

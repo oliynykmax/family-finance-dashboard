@@ -42,9 +42,10 @@ internal class PaymentDetail(
     var restore: Runnable? = null
     var uploadLogo: Runnable? = null
     var delete: Runnable? = null
-    var saveEdits: Consumer<JSONArray?>? = null
-    var excludeAnalytics: Consumer<Boolean>? = null
-    private var excluded = payment.optBoolean("excludedFromAnalytics")
+    var saveEdits: Consumer<JSONObject>? = null
+    private val originalExcluded = payment.optBoolean("excludedFromAnalytics")
+    private var excluded = originalExcluded
+    private var saveButton: TextView? = null
     var searchMerchants: Consumer<Consumer<JSONArray?>?>? = null
     var categories: MutableList<String> = mutableListOf()
     private var pickedCategory: String? = null
@@ -221,14 +222,14 @@ internal class PaymentDetail(
             "Merchant",
             (if (pickedLabel == null) name else pickedLabel)!!,
             a.glyph("wallet", a.muted),
-            if (saveEdits == null || saving) null else Runnable { this.merchantPicker() }, a.ink)
+            if (saveEdits == null || flow != "expense" || saving) null else Runnable { this.merchantPicker() }, a.ink)
         row(
             group,
             "Category",
             if (reset) "Automatic" else visibleCategory,
             mark(visibleCategory, flow, 36, null),
-            if (saveEdits == null || saving) null else Runnable { this.categoryPicker() }, a.ink)
-        if (excludeAnalytics != null) analyticsSwitch(group)
+            if (saveEdits == null || flow != "expense" || saving) null else Runnable { this.categoryPicker() }, a.ink)
+        if (saveEdits != null) analyticsSwitch(group)
         if (!merchant.isEmpty() && pickedCategory != null && !merchantChanged()) row(
             group,
             "Apply to",
@@ -252,7 +253,7 @@ internal class PaymentDetail(
             body!!.addView(a.text(error, 14, danger, true))
         }
         if (saveEdits != null) {
-            primary(if (saving) "Saving…" else "Save changes", Runnable { this.submit() }, changed() && !saving)
+            saveButton = primary(if (saving) "Saving…" else "Save changes", Runnable { this.submit() }, changed() && !saving)
         }
         if (restore != null) primary("Restore payment", restore)
     }
@@ -268,17 +269,16 @@ internal class PaymentDetail(
         control.setPadding(a.dp(16f), a.dp(8f), a.dp(16f), a.dp(8f))
         control.minHeight = a.dp(56f)
         control.setOnCheckedChangeListener { _, checked ->
-            if (!saving) excludeAnalytics?.accept(checked)
+            if (!saving) {
+                excluded = checked
+                saveButton?.isEnabled = changed()
+                saveButton?.alpha = if (changed()) 1f else .42f
+            }
         }
         group.addView(control, LinearLayout.LayoutParams(-1, -2))
         val helper = a.text("Keep this payment in history and balances", 13, a.muted, false)
         helper.setPadding(a.dp(16f), 0, a.dp(16f), a.dp(12f))
         group.addView(helper)
-    }
-
-    fun analyticsSaved(next: Boolean) {
-        excluded = next
-        saving(false, "")
     }
 
     private fun group(): LinearLayout {
@@ -439,7 +439,7 @@ internal class PaymentDetail(
     }
 
     private fun changed(): Boolean {
-        return merchantChanged() || categoryChanged()
+        return merchantChanged() || categoryChanged() || excluded != originalExcluded
     }
 
     private fun submit() {
@@ -466,18 +466,20 @@ internal class PaymentDetail(
             )
         } else if (reset) {
             changes.put(Parity.Companion.obj("target", payment.optString("edit"), "category", null))
-        } else if (all) {
+        } else if (categoryChanged() && all) {
             changes.put(Parity.Companion.obj("target", "merchant:" + merchant, "category", pickedCategory))
             changes.put(Parity.Companion.obj("target", row, "category", null))
-        } else changes.put(Parity.Companion.obj("target", row, "category", pickedCategory))
-        if (all && !merchantChanged() && !reset) {
+        } else if (categoryChanged()) changes.put(Parity.Companion.obj("target", row, "category", pickedCategory))
+        val payload = JSONObject().put("changes", changes)
+        if (excluded != originalExcluded) payload.put("analyticsExclusion", Parity.Companion.obj("id", id, "excluded", excluded))
+        if (categoryChanged() && all && !merchantChanged() && !reset) {
             a.dialog().setTitle("Categorize all payments here?")
                 .setMessage("This also applies to future payments at " + name + ".")
                 .setNegativeButton("Cancel", null).setPositiveButton(
                     "Save changes",
-                    DialogInterface.OnClickListener { d: DialogInterface?, w: Int -> saveEdits!!.accept(changes) })
+                    DialogInterface.OnClickListener { d: DialogInterface?, w: Int -> saveEdits!!.accept(payload) })
                 .show()
-        } else saveEdits!!.accept(changes)
+        } else saveEdits!!.accept(payload)
     }
 
     fun saving(active: Boolean, message: String?) {
@@ -639,7 +641,7 @@ internal class PaymentDetail(
         primary(button, submit)
     }
 
-    private fun primary(label: String?, action: Runnable?, enabled: Boolean = true) {
+    private fun primary(label: String?, action: Runnable?, enabled: Boolean = true): TextView {
         val footer = a.column()
         footer.setPadding(a.dp(20f), a.dp(8f), a.dp(20f), a.dp(12f))
         val button = a.action(label, action)
@@ -650,5 +652,6 @@ internal class PaymentDetail(
         button.setAlpha(if (enabled) 1f else .42f)
         footer.addView(button, LinearLayout.LayoutParams(-1, a.dp(52f)))
         root!!.addView(footer)
+        return button
     }
 }

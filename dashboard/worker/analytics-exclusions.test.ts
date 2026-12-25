@@ -24,7 +24,7 @@ const set = (change: AnalyticsExclusionChange, email: string) => {
   if (change.excluded) changes.set(change.id, {id:change.id,email,at:today}); else changes.delete(change.id);
   return Promise.resolve();
 };
-const api: FinanceApi = {model: () => Promise.resolve(model()), plan: () => Promise.resolve({plans: [], items: []}), savePlan: () => Promise.reject(new Error("unused")), netWorth: () => Promise.resolve({accounts: [{feed:"op",currency:"EUR",amount:58,eur:58,asOf:today}], history: [], transit:0,snapshotAt:today,unavailable:0}), refresh: () => Promise.resolve({refreshed:false}), feeds: () => Promise.resolve([]), setCategory: () => Promise.reject(new Error("unused")), deletions: () => Promise.resolve([]), setDeleted: () => Promise.reject(new Error("unused")), setAnalyticsExcluded: set};
+const api: FinanceApi = {model: () => Promise.resolve(model()), plan: () => Promise.resolve({plans: [], items: []}), savePlan: () => Promise.reject(new Error("unused")), netWorth: () => Promise.resolve({accounts: [{feed:"op",currency:"EUR",amount:58,eur:58,asOf:today}], history: [], transit:0,snapshotAt:today,unavailable:0}), refresh: () => Promise.resolve({refreshed:false}), feeds: () => Promise.resolve([]), setCategory: () => Promise.reject(new Error("unused")), deletions: () => Promise.resolve([]), setDeleted: () => Promise.reject(new Error("unused")), setAnalyticsExcluded: set, savePaymentEdits: async (edits, email, exclusion) => { if (edits.length) throw new Error("Unexpected edit"); if (exclusion) await set(exclusion, email); }};
 const filter = {search:"",type:"",month,category:"",account:"",owner:"",place:"",merchant:"",offset:0};
 const grant = {email:"fixture@example.test",dashboardAccess:true,planAndPaymentWrites:false};
 const call = (route:string, input:unknown, scopes:string[]) => serveAndroidApi(new Request("https://fixture.example.test/mcp/android/v1/"+route,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)}),api,grant,scopes,()=>Promise.resolve(false));
@@ -76,4 +76,16 @@ test("Android route requires edit permission, validates IDs, saves exclusion and
   expect((await summary.json<{data:{total:number[]}}>()).data.total).toEqual([2,100]);
   expect((await call("payment-analytics-exclusion",{id:"shop",excluded:false},[READ,WRITE])).status).toBe(200);
   expect(model().txns.find(t=>t.id==="shop")?.excludedFromAnalytics).toBeUndefined();
+});
+
+test("Native save accepts an exclusion-only draft, validates the whole envelope before writing", async () => {
+  changes.clear();
+  const draft = {changes: [], analyticsExclusion: {id:"shop", excluded:true}};
+  expect((await call("payment-edits",draft,[READ])).status).toBe(403);
+  expect((await call("payment-edits",{...draft,changes:[{target:"invalid",category:"Groceries"}]},[READ,WRITE])).status).toBe(422);
+  expect(changes.size).toBe(0);
+  expect((await call("payment-edits",draft,[READ,WRITE])).status).toBe(200);
+  expect(model().txns.find(t=>t.id==="shop")?.excludedFromAnalytics).toBe(true);
+  expect((await call("payment-edits",{changes:[],analyticsExclusion:{id:"shop",excluded:false}},[READ,WRITE])).status).toBe(200);
+  expect(changes.size).toBe(0);
 });
