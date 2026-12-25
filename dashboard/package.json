@@ -34,7 +34,7 @@
     "effect": "4.1.7",
     "jose": "^6.2.19",
     "leaflet": "1.9.4",
-    "leaflet.markercluster": "1.5.3",
+    "leaflet.markercluster": "2.0.0",
     "quickjs-emscripten-core": "0.32.0",
     "solid-js": "2.0.4",
     "zod": "^4.6.7"
