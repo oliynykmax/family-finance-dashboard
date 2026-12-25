@@ -1,3 +1,4 @@
+import { analyticsTransactions } from "../app/domain/Analytics.ts";
 import { reporting, reportedValue } from "../core/reporting.ts";
 import { household, rosterLabel, rosterOwners } from "../app/domain/Identity.ts";
 import type { Model, Transaction } from "../app/domain/contracts.ts";
@@ -76,7 +77,7 @@ export async function payments(finance: Pick<Finance, "categories" | "accounts" 
   let list = tx.filter(
     (t) =>
       (t.unresolved || t.flow !== "offset") &&
-      (!f.reportThrough || (t.flow === "expense" && t.date && t.date <= f.reportThrough)) &&
+      (!f.reportThrough || (!t.excludedFromAnalytics && t.flow === "expense" && t.date && t.date <= f.reportThrough)) &&
       (!f.owner || t.owner === f.owner) &&
       (!f.month || (t.date || "").startsWith(f.month)) &&
       (!f.category || t.category === f.category) &&
@@ -173,7 +174,7 @@ export async function payments(finance: Pick<Finance, "categories" | "accounts" 
   const daily = new Map<string, number>();
   if (f.type !== "deleted")
     for (const t of list)
-      if (t.flow === "expense" && t.date) {
+      if (!t.excludedFromAnalytics && t.flow === "expense" && t.date) {
         daily.set(t.date, (daily.get(t.date) || 0) - Math.round((t.amount ?? 0) * 100));
       }
   const shown = list.slice(f.offset, f.offset + 70).map((t) => ({
@@ -189,6 +190,7 @@ export async function payments(finance: Pick<Finance, "categories" | "accounts" 
     label: label(t),
     owner: t.owner || "",
     pending: !!t.pending,
+    excludedFromAnalytics: !!t.excludedFromAnalytics,
     flow: t.flow || "",
     merchant: t.merchant || "",
     edit: t.edited || "",
@@ -208,7 +210,7 @@ export async function analytics(
   selected: string,
 ) {
   const tx = await finance.transactions(undefined);
-  const filter = tx.filter((t) => !who || t.owner === who);
+  const filter = analyticsTransactions(tx).filter((t) => !who || t.owner === who);
   const out: Analytics = {
     period: p,
     month: [],
@@ -332,6 +334,7 @@ export async function analytics(
         label: acct[t.account]?.label || t.account || "",
         owner: t.owner || "",
         pending: !!t.pending,
+    excludedFromAnalytics: !!t.excludedFromAnalytics,
         flow: "expense",
         merchant: t.merchant || "",
         edit: t.edited || "",

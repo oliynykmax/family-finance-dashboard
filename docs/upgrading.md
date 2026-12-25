@@ -60,6 +60,10 @@ Use the [disposable deployment smoke guide](disposable-deployment-smoke.md) befo
 
 For Android, [rebuild and test](../android/README.md) with the existing package ID and signing key, increment the app version, and check login, payments and offline relaunch before enabling the update. Do not publish CI's temporary signing key or APK. Keep the previous release metadata and signed APK privately for recovery; Android upgrades require monotonically increasing `versionCode`, so an app rollback needs a new, higher version signed with the same key.
 
+### Upgrade from 1.0.x to 1.1.0
+
+Apply migration `0017_analytics_exclusions.sql` before deploying the new Worker. It adds a separate table and invalidates the native read cache when exclusions change; no bank rows are rewritten. Older code safely ignores the added table, but exclusions will not affect its analytics until the new version is restored. Rebuild Android using your existing package and signing key.
+
 ## Recover from a failure
 
 Keep writes and sync paused, and preserve a fresh post-failure backup and logs without exposing private data.

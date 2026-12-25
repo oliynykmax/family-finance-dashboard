@@ -273,7 +273,7 @@ const PaymentRow = (props: {
   const logo = bankLogoSrc(props.data, t.account);
   const transfer = t.flow === "transfer";
   const amountClass = transfer ? "mute" : t.amount > 0 ? "pos" : "";
-  const editable = t.flow === "expense";
+  const editable = t.flow === "expense" || t.flow === "income";
   const kind = transfer ? (t.amount < 0 ? "Transfer out" : "Transfer in") : t.category;
   const displayedAmount = transfer ? amount(Math.abs(t.amount), 2) : amountOf(money(t), t.amount);
   const label = () =>
@@ -295,7 +295,7 @@ const PaymentRow = (props: {
           {joinText([
             `${kind} | `,
             logo && <img src={logo} alt="" />,
-            (props.data.model.accounts[t.account]?.bank || t.account) + (t.pending ? " · pending" : ""),
+            (props.data.model.accounts[t.account]?.bank || t.account) + (t.pending ? " · pending" : "") + (t.excludedFromAnalytics ? " · Excluded from analytics" : ""),
           ])}
         </div>
       </div>
@@ -381,7 +381,7 @@ const PaymentDay = (props: {
   readonly restore: ((id: string) => Promise<void>) | undefined;
 }) => {
   const spent = createMemo(() =>
-    props.restore ? 0 : -props.rows.filter((t) => t.flow === "expense").reduce((sum, t) => sum + t.amount, 0),
+    props.restore ? 0 : -props.rows.filter((t) => t.flow === "expense" && !t.excludedFromAnalytics).reduce((sum, t) => sum + t.amount, 0),
   );
   return (
     <div class="txday">

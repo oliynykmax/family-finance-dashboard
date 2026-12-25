@@ -19,6 +19,7 @@ internal class PaymentRow(val source: JSONObject) {
     val merchant = source.optString("merchant")
     val flow = source.optString("flow")
     val isPending = source.optBoolean("pending")
+    val excludedFromAnalytics = source.optBoolean("excludedFromAnalytics")
     val amount: Double? = if (source.isNull("amount")) null else source.optDouble("amount")
     val daySpent = source.optDouble("daySpent", 0.0)
 }

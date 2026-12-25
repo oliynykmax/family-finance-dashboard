@@ -1,3 +1,4 @@
+import { analyticsTransactions } from "./Analytics.ts";
 import { reporting } from "../../core/reporting.ts";
 // Forecast remaining household spending from calendar-aligned blocks of past daily totals, after accounting for monthly bills.
 import { counts, type Member } from "./Member.ts";
@@ -356,7 +357,8 @@ export function forecastOf(
   const todayDay = dayNum(today);
   const current = monthIndex(month);
   const previous = monthAt(current - 1);
-  const rows = txns.filter((t) => counts(member, t.owner) && t.date <= today && (!t.paid || t.paid <= today));
+  const ledgerRows = txns.filter((t) => counts(member, t.owner) && t.date <= today && (!t.paid || t.paid <= today));
+  const rows = analyticsTransactions(ledgerRows);
   const history = rows.filter((t) => t.date < month && t.flow === "expense");
   const thisMonth = rows.filter((t) => t.date >= month);
   const { recurring, matched, chargedThisMonth } = matchBills(rows, months, month);
@@ -365,7 +367,7 @@ export function forecastOf(
   // A quiet but refreshed account is covered. A lagging account still has unobserved days alongside
   // another bank's recorded payments. Dormant statement accounts only contribute to historical totals.
   const covered = new Map<string, number>();
-  for (const t of rows) {
+  for (const t of ledgerRows) {
     const through = coverage.get(t.account) ?? "";
     if (through < previous && t.date < previous) continue;
     const latest = through > t.date ? through : t.date;
@@ -500,7 +502,7 @@ export function spendingChartFor(data: DashboardData, member: Member, month: str
     const forecast = forecastFor(data, member);
     return forecast.estimable ? forecast : { ...forecast, cone: [] };
   }
-  const rows = data.model.txns.filter((t) => counts(member, t.owner));
+  const rows = analyticsTransactions(data.model.txns).filter((t) => counts(member, t.owner));
   const previousMonth = monthAt(monthIndex(month) - 1);
   const days = daysInMonth(month);
   return {

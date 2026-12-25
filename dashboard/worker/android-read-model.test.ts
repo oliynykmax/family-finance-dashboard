@@ -42,6 +42,7 @@ function fixture() {
     "0011_merchant_enrichment",
     "0014_merchant_queue_conflict",
     "0015_android_ledger_revision",
+    "0017_analytics_exclusions",
   ]) {
     db.exec(readFileSync(`${import.meta.dir}/../migrations/${name}.sql`, "utf8"));
   }
@@ -70,7 +71,7 @@ describe("Android's revision-guarded ledger", () => {
     const before = await load();
     expect(before.txns).toHaveLength(1);
     expect(await load()).toBe(before);
-    expect(snapshots(revision().token).slice(1)).toEqual([[], [], [], []]);
+    expect(snapshots(revision().token).slice(1)).toEqual([[], [], [], [], []]);
     const tomorrow = await load("2026-12-13");
     expect(tomorrow.generated).toBe("2026-12-13");
     expect(tomorrow).not.toBe(before);
@@ -98,6 +99,24 @@ describe("Android's revision-guarded ledger", () => {
     expect((await load()).txns[0]?.brand).toBe("Fixture Shop");
     db.run("DELETE FROM txns");
     expect((await load()).txns).toHaveLength(0);
+  });
+
+  test("analytics exclusions invalidate the cached ledger without changing raw rows or independent edits", async () => {
+    const { db, load } = fixture();
+    const before = await load();
+    const raw = db.query("SELECT row FROM txns").get();
+    db.run("INSERT INTO edits VALUES (?,?,?,?)", [`row:${txn.id}`, "Groceries", "fixture@example.test", day]);
+    db.run("INSERT INTO analytics_exclusions VALUES (?,?,?)", [txn.id, "fixture@example.test", day]);
+    const after = await load();
+    expect(after.txns[0]).toMatchObject({ id: txn.id, amount: txn.amount, category: "Groceries", excludedFromAnalytics: true });
+    expect(after.accounts).toEqual(before.accounts);
+    expect(db.query("SELECT row FROM txns").get()).toEqual(raw);
+    expect(await load()).toBe(after);
+    db.run("UPDATE txns SET row=json_set(row, '$.amount', -2, '$.amount_orig', -2)");
+    expect((await load()).txns[0]).toMatchObject({ amount: -2, excludedFromAnalytics: true });
+    db.run("DELETE FROM analytics_exclusions");
+    expect((await load()).txns[0]).toMatchObject({ amount: -2, category: "Groceries" });
+    expect((await load()).txns[0]?.excludedFromAnalytics).toBeUndefined();
   });
 
   test("zero bank authorization is hidden until its ordinary booking updates the raw row", async () => {

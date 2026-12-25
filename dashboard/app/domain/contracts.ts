@@ -39,6 +39,7 @@ export type Feed = typeof Feed.Type;
 export const Edit = Schema.Struct({ target: Schema.String, category: Schema.String, email: Schema.String, at: Schema.String });
 // A payment deleted in the dashboard (the Worker's deleted table). It stays in txns and counts nowhere.
 export const Deletion = Schema.Struct({ id: Schema.String, email: Schema.String, at: Schema.String });
+export const AnalyticsExclusion = Schema.Struct({ id: Schema.String, email: Schema.String, at: Schema.String });
 export const MerchantProfile = Schema.Struct({
   merchant: Schema.String,
   brand: Schema.String,
@@ -54,6 +55,7 @@ export const Data = Schema.Struct({
   rows: Schema.Array(RawRow),
   edits: Schema.Array(Edit),
   deleted: Schema.Array(Deletion),
+  analyticsExclusions: Schema.optionalKey(Schema.Array(AnalyticsExclusion)),
   feeds: Schema.Array(Feed),
   checkedAt: Schema.NullOr(Schema.String),
 });
@@ -155,6 +157,7 @@ export const Transaction = Schema.Struct({
   edited: Schema.optionalKey(Schema.String),
   merchantName: Schema.optionalKey(Schema.String),
   transferFrom: Schema.optionalKey(Schema.String),
+  excludedFromAnalytics: Schema.optionalKey(Schema.Literal(true)),
 });
 export type Transaction = typeof Transaction.Type;
 

@@ -24,6 +24,7 @@ import { refreshFeed } from "./feed-refresh.ts";
 import { reconcileNordea } from "./nordea.ts";
 import { upsertTxnQuery } from "./txns.ts";
 import { type Balances, wealthStore } from "./wealth.ts";
+import { analyticsExclusionWrite, parseAnalyticsExclusionChange, readAnalyticsExclusionsQuery } from "./analytics-exclusions.ts";
 import { deletedWrite, parseDeletedChange, readDeletedQuery } from "./deleted.ts";
 import { householdStore, rosterFromRows } from "./household.ts";
 import { plansStore } from "./plans.ts";
@@ -39,7 +40,7 @@ import { androidModelQueries, androidReadModel } from "./android-read-model.ts";
 import { androidApiRoute } from "./android-api-route.ts";
 import type * as Mcp from "./mcp.ts";
 import { buildModel } from "../core/model.ts";
-import type { Deletion, Edit, RawRow, Rules } from "../app/domain/contracts.ts";
+import type { AnalyticsExclusion, Deletion, Edit, RawRow, Rules } from "../app/domain/contracts.ts";
 import type { RuntimeContext } from "alchemy/RuntimeContext";
 
 const deploymentEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
@@ -384,6 +385,18 @@ export default Cloudflare.Worker(
         return json(`{"saved":${writes.length}}`);
       });
 
+    const saveAnalyticsExclusion = (req: Request, email: string) =>
+      Effect.gen(function* () {
+        if (!req.headers.get("content-type")?.startsWith("application/json")) return json(`{"error":"expected JSON"}`, 415);
+        const change = parseAnalyticsExclusionChange(yield* Effect.promise(() => req.json().catch(() => null)));
+        if (!change) return json(`{"error":"invalid change"}`, 400);
+        const existing = yield* db.prepare("SELECT id FROM txns WHERE id = ?").bind(change.id).all<{id: string}>();
+        if (!existing.results.length) return json(`{"error":"payment not found"}`, 404);
+        const write = analyticsExclusionWrite(change, email, new Date().toISOString());
+        yield* db.prepare(write.sql).bind(...write.params).run();
+        return json(`{"saved":true}`);
+      });
+
     // Deletes one payment from the dashboard, or restores it: {id, deleted}.
     const saveDeleted = (req: Request, email: string) =>
       Effect.gen(function* () {
@@ -551,19 +564,21 @@ export default Cloudflare.Worker(
             roster,
           );
         }
-        const [[rows, edits, deleted], rules, profiles] = await Promise.all([
+        const [[rows, edits, deleted, analyticsExclusions], rules, profiles] = await Promise.all([
           run(
             db.batch<Record<string, string>>([
               db.prepare("SELECT row FROM txns"),
               db.prepare("SELECT target, category, email, at FROM edits"),
               db.prepare(readDeletedQuery),
+              db.prepare(readAnalyticsExclusionsQuery),
             ]),
           ).then(
-            ([r, e, d]) =>
+            ([r, e, d, x]) =>
               [
                 (r.results as Array<{ row: string }>).map((x) => JSON.parse(x.row) as RawRow),
                 e.results as unknown as Array<typeof Edit.Type>,
                 d.results as unknown as Array<typeof Deletion.Type>,
+                x.results as unknown as Array<typeof AnalyticsExclusion.Type>,
               ] as const,
           ),
           (env.ASSETS as { fetch: (r: Request) => Promise<Response> })
@@ -572,7 +587,7 @@ export default Cloudflare.Worker(
           run(merchantProfiles),
         ]);
         const today = new Date().toLocaleDateString("sv-SE", { timeZone: reporting.timeZone });
-        return buildModel(rows, withMerchantProfiles(rules, profiles), { today, edits, deleted, roster });
+        return buildModel(rows, withMerchantProfiles(rules, profiles), { today, edits, deleted, analyticsExclusions, roster });
       },
       plan: (month) => run(plans.read(month)) as ReturnType<Mcp.FinanceApi["plan"]>,
       savePlan: (month, changes, items, email) =>
@@ -594,6 +609,10 @@ export default Cloudflare.Worker(
         await run(db.batch(changes.map(({ target, category }) => editWrite(target, category, email, at))));
       },
       deletions: async () => (await run(db.prepare(readDeletedQuery).all<typeof Deletion.Type>())).results,
+      setAnalyticsExcluded: async (change, email) => {
+        const write = analyticsExclusionWrite(change, email, new Date().toISOString());
+        await run(db.prepare(write.sql).bind(...write.params).run());
+      },
       setDeleted: async (change, email) => {
         const write = deletedWrite(change, email, new Date().toISOString());
         await run(
@@ -738,6 +757,7 @@ export default Cloudflare.Worker(
           else if (path === "/api/refresh" && req.method === "POST") res = yield* refreshIfStale(req);
           else if (path === "/api/me") res = json(JSON.stringify({ email }));
           else if (path === "/api/edits" && req.method === "POST" && email) res = yield* saveEdits(req, email);
+          else if (path === "/api/analytics-exclusions" && req.method === "POST" && email) res = yield* saveAnalyticsExclusion(req, email);
           else if (path === "/api/deleted" && req.method === "POST" && email) res = yield* saveDeleted(req, email);
           else if (path === "/api/plans" && req.method === "GET") res = yield* readPlans(req);
           else if (path === "/api/plans" && req.method === "PUT" && email) res = yield* savePlans(req, email);

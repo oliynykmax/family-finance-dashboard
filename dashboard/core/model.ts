@@ -7,7 +7,7 @@ import { PRIMARY_ID, LEGACY_SECONDARY_ID, OWNER_IDS, household, type ResolvedHou
 
 import { merchantKey } from "./merchant.ts";
 import { monobankTransferPairs } from "./monobank-transfers.ts";
-import type { Deletion, Edit, Model, RawRow, Rules } from "../app/domain/contracts.ts";
+import type { AnalyticsExclusion, Deletion, Edit, Model, RawRow, Rules } from "../app/domain/contracts.ts";
 
 export type { Model, Transaction } from "../app/domain/contracts.ts";
 
@@ -622,12 +622,14 @@ export function buildModel(
     suggestions = {},
     edits = [],
     deleted = [],
+    analyticsExclusions = [],
     roster = household,
   }: {
     today?: string;
     suggestions?: Suggestions;
     edits?: readonly EditRow[];
     deleted?: readonly DeletionRow[];
+    analyticsExclusions?: readonly (typeof AnalyticsExclusion.Type)[];
     roster?: ResolvedHousehold;
   } = {},
 ): Model & { aliases: Record<string, string> } {
@@ -668,6 +670,7 @@ export function buildModel(
   applyEdits(all, edits);
   // Deleted payments still go through the rules above, so a rule matching one stays valid, then count nowhere.
   const gone = new Set(deleted.map((d) => d.id));
+  const excluded = new Set(analyticsExclusions.map((d) => d.id));
   // Zero-value bank API authorizations are not payments. Keep the original ledger rows so a later booking can appear.
   const rows = all.filter((r) => !gone.has(r.id) && !(r.source === "api" && r.amount === 0 && r.amount_orig === 0));
   for (const { out, in: credit } of monobankTransferPairs(rows)) {
@@ -748,10 +751,11 @@ export function buildModel(
     ({
       ...Object.fromEntries(keep.map((k) => [k, field(r, k) ?? ""])),
       ...(r.transferFrom ? { transferFrom: r.transferFrom } : {}),
+      ...(excluded.has(r.id) ? { excludedFromAnalytics: true } : {}),
     }) as Model["txns"][number];
   return {
     generated,
-    subscriptions: detectSubscriptions(rows, generated, rules.merchants),
+    subscriptions: detectSubscriptions(rows.filter((r) => !excluded.has(r.id)), generated, rules.merchants),
     spending: [...SPENDING, ...custom],
     income: INCOME,
     accounts,
