@@ -43,7 +43,7 @@ test("/api/data answers with every table's rows in the body the dashboard reads"
       '"checkedAt":"2026-12-02T09:00:00Z",' +
       '"edits":[{"target":"row:t212:a","category":"Groceries","email":"member1","at":"1"}],' +
       '"deleted":[{"id":"t212:c","email":"fixture-member2","at":"2"}],' +
-      '"merchantProfiles":[{"merchant":"yalla","brand":"Yalla","domain":"yalla.fi","category":"Restaurants & cafes","icon":null}],' +
+      '"analyticsExclusions":[],"merchantProfiles":[{"merchant":"yalla","brand":"Yalla","domain":"yalla.fi","category":"Restaurants & cafes","icon":null}],' +
       '"merchantLogos":[{"merchant":"yalla","icon":"data:image/png;base64,AA=="}]}',
   );
 });

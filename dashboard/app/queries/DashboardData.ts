@@ -88,7 +88,7 @@ export const dashboardData = (today: string): Query<DashboardData> =>
     const data = decode(Data)(raw);
     const merged = withMerchantLogos(withMerchantProfiles(rules, data.merchantProfiles ?? []), data.merchantLogos ?? []);
     return {
-      model: buildModel(data.rows, merged, { today, edits: data.edits, deleted: data.deleted }),
+      model: buildModel(data.rows, merged, { today, edits: data.edits, deleted: data.deleted, analyticsExclusions: data.analyticsExclusions ?? [] }),
       logos: merged.logos,
       feeds: data.feeds,
       checkedAt: data.checkedAt,

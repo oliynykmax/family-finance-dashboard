@@ -1,3 +1,4 @@
+import { analyticsTransactions } from "../../domain/Analytics.ts";
 import { OWNER_IDS } from "../../domain/Identity.ts";
 import { ownerLabels } from "#domain/MemberLabels.ts";
 // The figures behind Yearly stats and the month and category pages, as app.html worked them out.
@@ -70,7 +71,7 @@ export const scoped = (sel: Pick<Selection, "data" | "member" | "period">, ignor
   if (!rows)
     bySelection.set(
       key,
-      (rows = sel.data.model.txns.filter(
+      (rows = analyticsTransactions(sel.data.model.txns).filter(
         (t) => counts(sel.member, t.owner) && (ignorePeriod || sel.period === "all" || t.date.startsWith(sel.period)),
       )),
     );

@@ -77,7 +77,7 @@ export async function serveAndroidApi(
   const route = new URL(request.url).pathname.slice(androidApiPrefix.length);
   const get = route === "snapshot" || route === "merchants";
   if (request.method !== (get ? "GET" : "POST")) return respond({ error: "Method not allowed" }, 405);
-  const scope = route === "merchant-logo" ? LOGO_WRITE : ["payment-edits", "payment-deletion", "save-plan"].includes(route) ? WRITE : READ;
+  const scope = route === "merchant-logo" ? LOGO_WRITE : ["payment-edits", "payment-deletion", "payment-analytics-exclusion", "save-plan"].includes(route) ? WRITE : READ;
   if (!scopes.includes(scope) || (["payment-deletion", "save-plan"].includes(route) && grant.planAndPaymentWrites !== true))
     return respond({ error: "Permission required" }, 403);
 
@@ -126,6 +126,8 @@ export async function serveAndroidApi(
       }
       case "payment-edits":
         return respond({ data: await finance.savePaymentEdits(input) });
+      case "payment-analytics-exclusion":
+        return respond({ data: await finance.setPaymentAnalyticsExcluded(input) });
       case "payment-deletion":
         return respond({ data: await finance.setPaymentDeleted(input) });
       case "save-plan":

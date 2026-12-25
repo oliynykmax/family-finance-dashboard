@@ -1,3 +1,4 @@
+import { analyticsTransactions } from "./Analytics.ts";
 import type { Transaction } from "./contracts.ts";
 import { counts, type Member } from "./Member.ts";
 import { monthSpending } from "./Spending.ts";
@@ -27,7 +28,7 @@ export function monthTotals(
   today: string,
 ): Array<MonthTotals> {
   const earned = new Map<string, number>();
-  for (const t of txns) {
+  for (const t of analyticsTransactions(txns)) {
     if (t.flow !== "income" || !counts(member, t.owner) || t.date > today) continue;
     const month = t.date.slice(0, 7);
     earned.set(month, (earned.get(month) ?? 0) + Math.round(t.amount * 100));

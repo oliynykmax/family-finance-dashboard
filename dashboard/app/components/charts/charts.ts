@@ -1,3 +1,4 @@
+import { analyticsTransactions } from "../../domain/Analytics.ts";
 import { PRIMARY_ID, SECONDARY_ID, MEMBER_IDS, isOwner, ownerColor, ownerInk, labelFor } from "../../domain/Identity.ts";
 import { memberLabels } from "#domain/MemberLabels.ts";
 // The d3 charts of Yearly stats and the month and category pages, drawn into their host element as app.html drew them.
@@ -245,7 +246,7 @@ export const pairFlows = (input: Selection) => memo(`pair|${input.period}`, inpu
 function pairFlowsOf(input: Selection) {
   const edges = new Map<string, Edge>();
   const intoJoint: Record<string, number> = Object.fromEntries(MEMBER_IDS.map((id) => [id, 0]));
-  const xs = input.data.model.txns.filter((t) => input.period === "all" || t.date.startsWith(input.period));
+  const xs = analyticsTransactions(input.data.model.txns).filter((t) => input.period === "all" || t.date.startsWith(input.period));
   for (const t of xs) {
     if (t.flow !== "transfer" || t.amount >= 0 || !t.peer || t.peer === "self" || t.account === "cash") continue; // wedding cash is not between the two of you
     const from = t.owner,
@@ -281,7 +282,7 @@ function pairFlowsOf(input: Selection) {
 
 export function householdTransfers(input: Selection) {
   const edges = new Map<string, { from: string; to: string; v: number; n: number }>();
-  for (const t of input.data.model.txns) {
+  for (const t of analyticsTransactions(input.data.model.txns)) {
     if (
       t.flow !== "transfer" ||
       t.amount >= 0 ||
@@ -583,7 +584,7 @@ export function butterfly(box: HTMLElement, input: ChartInput) {
 // whoRows, monthRows and pairFlows also fill the page's tables, before d3 has loaded, so they use no d3.
 export const whoRows = (input: Selection) => memo("who", input.data, () => whoRowsOf(input));
 function whoRowsOf(input: Selection) {
-  const ex = input.data.model.txns.filter((t) => t.flow === "expense");
+  const ex = analyticsTransactions(input.data.model.txns).filter((t) => t.flow === "expense");
   return months(input)
     .map((m) => {
       const mx = ex.filter((t) => t.date.startsWith(m));

@@ -1047,7 +1047,7 @@ internal class Parity(private val a: MainActivity) {
             group.setBackground(shape)
             setPadding(0, 0, 0, if (last) a.dp(8f) else 0)
             name.setText(if (a.privateMode) c else p.name)
-            sub.setText(c + (if (a.privateMode) "" else " | " + p.label) + (if (p.isPending) " · Pending" else ""))
+            sub.setText(c + (if (a.privateMode) "" else " | " + p.label) + (if (p.isPending) " · Pending" else "") + (if (p.excludedFromAnalytics) " · Excluded from analytics" else ""))
             amount.setText(p.amount?.let(a::money).orEmpty())
             amount.setTextColor(if (flow == "income") a.positive else if (flow == "transfer") a.muted else a.ink)
             val showOwner = !a.privateMode && owner.isNotEmpty() && a.household().members.size > 1
@@ -1136,6 +1136,26 @@ internal class Parity(private val a: MainActivity) {
                         d.dismiss()
                         mutation("setPaymentDeleted", obj("id", id, "deleted", true), "Deleting payment")
                     })
+            }
+        }
+        if (!p.optBoolean("deleted") && (expense || p.optString("flow") == "income")) {
+            d.excludeAnalytics = Consumer { excluded: Boolean ->
+                if (!require(FinanceApi.WRITE)) {
+                    d.saving(false, "")
+                    return@Consumer
+                }
+                d.saving(true, "")
+                writing = true
+                a.request<Any?>(MainActivity.Job { session: Tokens ->
+                    FinanceApi.request(session, "payment-analytics-exclusion", obj("id", id, "excluded", excluded))
+                }, Consumer {
+                    writing = false
+                    d.analyticsSaved(excluded)
+                    a.sync()
+                }, Runnable {
+                    writing = false
+                    d.saving(false, "Couldn’t save analytics exclusion. Try again.")
+                })
             }
         }
         d.open()

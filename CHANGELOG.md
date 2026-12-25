@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.1.0] - 2026-12-25
+
+- Exclude individual payments from analytics, budgets and forecasts in the web or Android payment details; restore them at any time without changing bank history, balances or the payment category.
+- Add one independent D1 migration for exclusions and Android cache invalidation.
+
 ## [1.0.1] - 2026-12-24
 
 - Hide zero-value bank API authorizations from payments and reports without deleting bank records or hiding nonzero pending payments.

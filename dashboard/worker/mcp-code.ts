@@ -7,6 +7,7 @@ import { netWorthTotal, type NetWorth } from "../app/domain/NetWorth.ts";
 import { dailyAllowance, planTable } from "../app/domain/Planning.ts";
 import { monthSpending } from "../app/domain/Spending.ts";
 import { helsinkiMonth, isMonth, parsePlanSave, type Plan, type PlanChange, type PlanItem, type PlanItemChange } from "../core/plans.ts";
+import { parseAnalyticsExclusionChange, type AnalyticsExclusionChange } from "./analytics-exclusions.ts";
 import { parseDeletedChange, type DeletedChange } from "./deleted.ts";
 import { merchantCategoryDefaults, merchantChoices } from "../core/merchant.ts";
 import { checkedMember } from "./household.ts";
@@ -44,6 +45,7 @@ export interface FinanceApi {
   savePaymentEdits?(changes: ReadonlyArray<PaymentEdit>, email: string): Promise<void>;
   deletions(): Promise<ReadonlyArray<typeof Deletion.Type>>;
   setDeleted(change: DeletedChange, email: string): Promise<void>;
+  setAnalyticsExcluded?(change: AnalyticsExclusionChange, email: string): Promise<void>;
 }
 
 export type SavedPlan = {
@@ -76,6 +78,7 @@ interface Transaction {
   time: number | "";       // seconds since midnight, if known
   scanned_at: string;      // when the feed first saw the payment
   merchantName?: string;   // user-selected merchant name
+  excludedFromAnalytics?: true; // not included in analytical totals; still present in the ledger
   pending: "" | true;      // not booked by the bank yet
   edited: string;          // the dashboard edit that set the category, else ""
 }
@@ -112,6 +115,7 @@ interface Filter {
   who?: Who;
   flow?: Flow;
   category?: string;       // exact name
+  analyticsOnly?: boolean; // omit payments marked excluded; false/absent returns full payment history
   search?: string;         // case-insensitive, in brand, counterparty, merchant and note
 }
 declare const finance: {
@@ -167,6 +171,8 @@ declare const finance: {
   deletedPayments(): Promise<DeletedPayment[]>;
   /** Delete one spending payment like the dashboard (it then counts nowhere; its category and name edits are kept), or restore a deleted one with deleted: false. Reversible. Needs finance:write. */
   setPaymentDeleted(change: { id: string; deleted: boolean }): Promise<{ saved: true }>;
+  /** Exclude one payment from analytics or include it again. The ledger and balances stay unchanged. Needs finance:write. */
+  setPaymentAnalyticsExcluded(change: { id: string; excluded: boolean }): Promise<{ saved: true }>;
 };`;
 
 export const DESCRIPTION = `Self-hosted household finances: categorized bank payments, budgets, and balances.
@@ -179,7 +185,7 @@ ${TYPES}
 
 Example: spending by category in October 2026
 async () => {
-  const txns = await finance.transactions({ from: "2026-10", to: "2026-10", flow: "expense" });
+  const txns = await finance.transactions({ from: "2026-10", to: "2026-10", flow: "expense", analyticsOnly: true });
   const by = {};
   for (const t of txns) by[t.category] = (by[t.category] ?? 0) - t.amount;
   return Object.entries(by).map(([category, eur]) => ({ category, eur: Math.round(eur * 100) / 100 })).sort((a, b) => b.eur - a.eur);
@@ -231,6 +237,7 @@ function filtered(model: Model, f: Record<string, unknown>, owners: string[]) {
   if (who && !owners.includes(who)) throw new Error("Unknown household owner");
   return model.txns.filter(
     (t) =>
+      (f.analyticsOnly !== true || !t.excludedFromAnalytics) &&
       (!from || t.date >= from) &&
       (!to || t.date <= to) &&
       (!who || t.owner === who) &&
@@ -413,6 +420,17 @@ export function financeFunctions(
         }),
         ...records.filter((d) => !shown.has(d.id)).map((d) => ({ id: d.id, deletedBy: d.email, deletedAt: d.at, unresolved: true })),
       ];
+    },
+    setPaymentAnalyticsExcluded: async (arg: unknown) => {
+      write();
+      dashboard();
+      if (!api.setAnalyticsExcluded) throw new Error("Analytics exclusion unavailable");
+      const change = parseAnalyticsExclusionChange(arg);
+      if (!change) throw new Error("change must be { id: string, excluded: boolean }");
+      if (!(await load()).txns.some((t) => t.id === change.id)) throw new Error("Payment not found");
+      await api.setAnalyticsExcluded(change, email);
+      model = undefined;
+      return { saved: true };
     },
     setPaymentDeleted: async (arg: unknown) => {
       write(true);

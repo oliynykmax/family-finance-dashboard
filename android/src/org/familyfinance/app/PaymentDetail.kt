@@ -43,6 +43,8 @@ internal class PaymentDetail(
     var uploadLogo: Runnable? = null
     var delete: Runnable? = null
     var saveEdits: Consumer<JSONArray?>? = null
+    var excludeAnalytics: Consumer<Boolean>? = null
+    private var excluded = payment.optBoolean("excludedFromAnalytics")
     var searchMerchants: Consumer<Consumer<JSONArray?>?>? = null
     var categories: MutableList<String> = mutableListOf()
     private var pickedCategory: String? = null
@@ -226,6 +228,7 @@ internal class PaymentDetail(
             if (reset) "Automatic" else visibleCategory,
             mark(visibleCategory, flow, 36, null),
             if (saveEdits == null || saving) null else Runnable { this.categoryPicker() }, a.ink)
+        if (excludeAnalytics != null) analyticsSwitch(group)
         if (!merchant.isEmpty() && pickedCategory != null && !merchantChanged()) row(
             group,
             "Apply to",
@@ -244,14 +247,38 @@ internal class PaymentDetail(
             null,
             a.ink
         )
+        if (!error!!.isEmpty()) {
+            a.space(body!!, 12)
+            body!!.addView(a.text(error, 14, danger, true))
+        }
         if (saveEdits != null) {
-            if (!error!!.isEmpty()) {
-                a.space(body!!, 12)
-                body!!.addView(a.text(error, 14, danger, true))
-            }
             primary(if (saving) "Saving…" else "Save changes", Runnable { this.submit() }, changed() && !saving)
         }
         if (restore != null) primary("Restore payment", restore)
+    }
+
+    private fun analyticsSwitch(group: LinearLayout) {
+        if (group.childCount > 0) a.divider(group)
+        val control = Switch(a)
+        control.text = "Exclude from analytics"
+        control.setTextColor(a.ink)
+        control.textSize = 16f
+        control.isChecked = excluded
+        control.isEnabled = !saving
+        control.setPadding(a.dp(16f), a.dp(8f), a.dp(16f), a.dp(8f))
+        control.minHeight = a.dp(56f)
+        control.setOnCheckedChangeListener { _, checked ->
+            if (!saving) excludeAnalytics?.accept(checked)
+        }
+        group.addView(control, LinearLayout.LayoutParams(-1, -2))
+        val helper = a.text("Keep this payment in history and balances", 13, a.muted, false)
+        helper.setPadding(a.dp(16f), 0, a.dp(16f), a.dp(12f))
+        group.addView(helper)
+    }
+
+    fun analyticsSaved(next: Boolean) {
+        excluded = next
+        saving(false, "")
     }
 
     private fun group(): LinearLayout {

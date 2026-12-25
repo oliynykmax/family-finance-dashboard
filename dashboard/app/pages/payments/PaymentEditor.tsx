@@ -140,7 +140,31 @@ function Editor(props: {
     const now = mode();
     return now._tag === "picker" ? now : null;
   };
-  const busy = () => mode()._tag === "saving" || mode()._tag === "deleting";
+  const [excluded, setExcluded] = createSignal(!!props.t.excludedFromAnalytics);
+  const [exclusionBusy, setExclusionBusy] = createSignal(false);
+  const [exclusionError, setExclusionError] = createSignal(false);
+  const expense = () => props.t.flow === "expense";
+  const busy = () => exclusionBusy() || mode()._tag === "saving" || mode()._tag === "deleting";
+  const toggleExcluded = async (next: boolean) => {
+    if (busy()) return;
+    setExclusionBusy(true);
+    setExclusionError(false);
+    try {
+      const res = await fetch("/api/analytics-exclusions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: props.t.id, excluded: next }),
+      });
+      if (res.status === 401) location.assign("/auth/login");
+      if (!res.ok) throw new Error("Exclusion could not be saved");
+      setExcluded(next);
+      void props.reload().catch(() => {});
+    } catch {
+      setExclusionError(true);
+    } finally {
+      setExclusionBusy(false);
+    }
+  };
   const confirming = () => mode()._tag === "confirmDelete" || mode()._tag === "deleting";
   const [search, setSearch] = createSignal("");
   const [merchantName, setMerchantName] = createSignal(props.t.merchantName || "");
@@ -157,6 +181,7 @@ function Editor(props: {
   const error = () => {
     const now = mode();
     const failed = now._tag === "form" || now._tag === "picker" ? now.failed : null;
+    if (exclusionError()) return "Could not save analytics exclusion. Try again.";
     if (failed === "save") return "Could not save. Check your connection and try again.";
     if (failed === "delete") return "Could not delete. Check your connection and try again.";
     return logoRead() === "failed" ? "Could not read the logo. Try a PNG, JPEG or WebP under 2 MB." : "";
@@ -304,7 +329,7 @@ function Editor(props: {
     return merchantKey({ account: "", kind: "", counterparty }) || counterparty.toLowerCase();
   };
   const submit = () => {
-    if (logoRead() === "reading") return;
+    if (!expense() || busy() || logoRead() === "reading") return;
     const { t, data } = props;
     const name = tidy(typed());
     const merchant = tidy(merchantName());
@@ -393,7 +418,7 @@ function Editor(props: {
             <div class="ed-type">
               <span>Type</span>
               <span class={props.t.amount > 0 ? "type-pill in" : "type-pill"} id="ed-type">
-                {props.t.amount > 0 ? "+ Refund" : "− Expense"}
+                {props.t.flow === "income" ? "+ Income" : props.t.amount > 0 ? "+ Refund" : "− Expense"}
               </span>
             </div>
             <button
@@ -402,7 +427,7 @@ function Editor(props: {
               ref={(el) => (merchantButton = el)}
               type="button"
               aria-haspopup="dialog"
-              disabled={busy()}
+              disabled={busy() || !expense()}
               onClick={() => openPicker("merchant")}
             >
               <EdRow
@@ -423,7 +448,7 @@ function Editor(props: {
               />
               <Icon name="chevron" extra="chev" />
             </button>
-            <Show when={logoMerchant()}>
+            <Show when={expense() && logoMerchant()}>
               <input
                 ref={(el) => (logoInput = el)}
                 type="file"
@@ -463,7 +488,7 @@ function Editor(props: {
               ref={(el) => (categoryButton = el)}
               type="button"
               aria-haspopup="dialog"
-              disabled={busy()}
+              disabled={busy() || !expense()}
               onClick={() => openPicker("category")}
             >
               <EdRow
@@ -480,6 +505,23 @@ function Editor(props: {
               />
               <Icon name="chevron" extra="chev" />
             </button>
+            <label class="ed-row" id="ed-analytics-row">
+              <span class="ico" aria-hidden="true"><Icon name="check" /></span>
+              <span>
+                <span class="v">Exclude from analytics</span>
+                <span class="x">Keep this payment in history and balances</span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" role="switch" id="ed-analytics-exclusion" aria-label="Exclude from analytics"
+                  checked={excluded()} disabled={busy()}
+                  onChange={(event) => {
+                    const next = event.currentTarget.checked;
+                    event.currentTarget.checked = excluded();
+                    void toggleExcluded(next);
+                  }} />
+                <span />
+              </span>
+            </label>
             <div id="ed-facts">
               <div class="ed-row">
                 <EdRow
@@ -508,7 +550,7 @@ function Editor(props: {
                 />
               </div>
             </div>
-            <label class="ed-row" id="ed-scope-row" hidden={hidden(same() > 1 && !merchantChanged())}>
+            <label class="ed-row" id="ed-scope-row" hidden={hidden(expense() && same() > 1 && !merchantChanged())}>
               <span class="ico">
                 <svg
                   class="i"
@@ -551,6 +593,7 @@ function Editor(props: {
           <button
             class="ed-delete"
             id="ed-delete"
+            hidden={hidden(expense())}
             type="button"
             ref={(el) => (deleteButton = el)}
             disabled={busy()}
@@ -560,7 +603,7 @@ function Editor(props: {
             Delete payment
           </button>
         </div>
-        <div class="ed-foot">
+        <div class="ed-foot" hidden={hidden(expense())}>
           <button
             class="textbtn"
             id="ed-reset"

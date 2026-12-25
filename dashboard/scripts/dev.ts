@@ -3,6 +3,7 @@ import { PRIMARY_ID, SECONDARY_ID, MEMBER_IDS, household, accountFor } from "../
 // edits stay in memory and the banks are never called. The page is bundled again on every load.
 import { join } from "node:path";
 import { helsinkiMonth, isMonth, parsePlanSave, type PlanItem } from "../core/plans.ts";
+import { parseAnalyticsExclusionChange } from "../worker/analytics-exclusions.ts";
 import { parseDeletedChange } from "../worker/deleted.ts";
 import { parseMerchantLogo } from "../worker/merchant-enrichment.ts";
 import { page } from "./page.ts";
@@ -130,6 +131,7 @@ const netWorth =
       : { accounts: netWorthAccounts, history: netWorthHistory, transit: 0, snapshotAt: checkedAt, unavailable: 2 };
 const logos = new Map<string, { merchant: string; icon: string }>();
 const edits = new Map<string, { target: string; category: string; email: string; at: string }>();
+const analyticsExclusions = new Map<string, { id: string; email: string; at: string }>();
 const deleted = new Map<string, { id: string; email: string; at: string }>();
 // The plans by month, then category, in cents, and the named items by month in the order they were added. PLANS=fail
 // makes every save fail, PLANS=stale answers every save as if the month had ended.
@@ -195,7 +197,7 @@ const server = Bun.serve({
           });
         }
       return Response.json(
-        { household, rows, feeds, checkedAt, edits: [...edits.values()], deleted: [...deleted.values()], merchantLogos: [...logos.values()] },
+        { household, rows, feeds, checkedAt, edits: [...edits.values()], deleted: [...deleted.values()], analyticsExclusions: [...analyticsExclusions.values()], merchantLogos: [...logos.values()] },
         noStore,
       );
     },
@@ -212,6 +214,15 @@ const server = Bun.serve({
           if (category === null) edits.delete(target);
           else edits.set(target, { target, category, email: "family@example.test", at: new Date().toISOString() });
         }
+        return Response.json({ saved: true }, noStore);
+      },
+    },
+    "/api/analytics-exclusions": {
+      POST: async (req) => {
+        const change = parseAnalyticsExclusionChange(await req.json().catch(() => null));
+        if (!change) return Response.json({ error: "invalid change" }, { status: 400 });
+        if (change.excluded) analyticsExclusions.set(change.id, { id: change.id, email: "family@example.test", at: new Date().toISOString() });
+        else analyticsExclusions.delete(change.id);
         return Response.json({ saved: true }, noStore);
       },
     },

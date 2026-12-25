@@ -1,3 +1,4 @@
+import { analyticsTransactions } from "./Analytics.ts";
 import type { Transaction } from "./contracts.ts";
 import { counts, type Member } from "./Member.ts";
 
@@ -12,7 +13,7 @@ export interface CategorySpend {
  */
 export function monthSpending(txns: ReadonlyArray<Transaction>, member: Member, month: string, today: string): Array<CategorySpend> {
   const totals = new Map<string, number>();
-  for (const t of txns) {
+  for (const t of analyticsTransactions(txns)) {
     if (t.flow !== "expense" || !counts(member, t.owner) || !t.date.startsWith(month) || t.date > today) continue;
     totals.set(t.category, (totals.get(t.category) ?? 0) + Math.round(t.amount * 100));
   }
